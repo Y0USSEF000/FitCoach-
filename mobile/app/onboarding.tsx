@@ -5,24 +5,30 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useApp } from "@/lib/store";
 import { LANGUAGES, t } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { C, RADIUS, SPACING, FONT } from "@/lib/theme";
-import { Screen, DuoButton, OptionCard, TopBar } from "@/lib/ui";
+import { Screen, DuoButton, OptionCard, TopBar, IconName } from "@/lib/ui";
 import { Mascot } from "@/lib/mascot";
 
 const STEPS = ["lang", "height", "weight", "age", "gender", "activity", "goal"] as const;
 type Step = (typeof STEPS)[number] | "saving";
 
 const SPEECH: Record<string, string> = {
-  lang:     "🌍  Choose your language",
-  height:   "📏  How tall are you?",
-  weight:   "⚖️  What's your weight?",
-  age:      "🎂  How old are you?",
-  gender:   "👤  Tell me about yourself",
-  activity: "🏃  How active are you?",
-  goal:     "🎯  What's your goal?",
+  lang:     "Choose your language",
+  height:   "How tall are you?",
+  weight:   "What's your weight?",
+  age:      "How old are you?",
+  gender:   "Tell me about yourself",
+  activity: "How active are you?",
+  goal:     "What's your goal?",
+};
+
+const STEP_ICONS: Record<string, IconName> = {
+  lang: "globe", height: "resize", weight: "scale", age: "calendar",
+  gender: "person", activity: "walk", goal: "flag",
 };
 
 const UNIT: Record<string, string> = { height: "cm", weight: "kg", age: "yrs" };
@@ -155,6 +161,7 @@ export default function Onboarding() {
           {/* Step label */}
           <View style={s.stepRow}>
             <LinearGradient colors={["#7c3aed", "#a855f7"]} style={s.stepBadge}>
+              <Ionicons name={STEP_ICONS[step] ?? "paw"} size={16} color="#fff" />
               <Text style={s.stepText}>{SPEECH[step]}</Text>
             </LinearGradient>
           </View>
@@ -227,14 +234,14 @@ export default function Onboarding() {
           {/* ── Gender ── */}
           {step === "gender" && (
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-              {[
-                { key: "male",   label: t(lang, "male"),   emoji: "👨" },
-                { key: "female", label: t(lang, "female"), emoji: "👩" },
-              ].map((o) => (
+              {([
+                { key: "male",   label: t(lang, "male"),   icon: "male" as IconName },
+                { key: "female", label: t(lang, "female"), icon: "female" as IconName },
+              ]).map((o) => (
                 <OptionCard
                   key={o.key}
                   label={o.label}
-                  emoji={o.emoji}
+                  icon={o.icon}
                   selected={sel === o.label}
                   onPress={() => pick("gender", o.label, "activity")}
                 />
@@ -245,17 +252,17 @@ export default function Onboarding() {
           {/* ── Activity ── */}
           {step === "activity" && (
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-              {[
-                { key: "sedentary",  emoji: "🪑" },
-                { key: "light",      emoji: "🚶" },
-                { key: "moderate",   emoji: "🏃" },
-                { key: "active",     emoji: "🚴" },
-                { key: "very_active",emoji: "🔥" },
-              ].map((o) => (
+              {([
+                { key: "sedentary",   icon: "bed" as IconName },
+                { key: "light",       icon: "walk" as IconName },
+                { key: "moderate",    icon: "fitness" as IconName },
+                { key: "active",      icon: "bicycle" as IconName },
+                { key: "very_active", icon: "flame" as IconName },
+              ]).map((o) => (
                 <OptionCard
                   key={o.key}
                   label={t(lang, o.key)}
-                  emoji={o.emoji}
+                  icon={o.icon}
                   selected={sel === t(lang, o.key)}
                   onPress={() => pick("activity", t(lang, o.key), "goal")}
                 />
@@ -266,15 +273,15 @@ export default function Onboarding() {
           {/* ── Goal ── */}
           {step === "goal" && (
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
-              {[
-                { key: "lose_fat",     emoji: "🔥" },
-                { key: "gain_muscle",  emoji: "💪" },
-                { key: "maintain",     emoji: "⚖️" },
-              ].map((o) => (
+              {([
+                { key: "lose_fat",    icon: "flame" as IconName },
+                { key: "gain_muscle", icon: "barbell" as IconName },
+                { key: "maintain",    icon: "scale" as IconName },
+              ]).map((o) => (
                 <OptionCard
                   key={o.key}
                   label={t(lang, o.key)}
-                  emoji={o.emoji}
+                  icon={o.icon}
                   selected={sel === t(lang, o.key)}
                   onPress={() => pick("goal", t(lang, o.key), "save")}
                 />
@@ -294,6 +301,7 @@ const s = StyleSheet.create({
   stepBadge: {
     alignSelf: "flex-start", borderRadius: RADIUS.pill,
     paddingHorizontal: 16, paddingVertical: 9,
+    flexDirection: "row", alignItems: "center", gap: 8,
   },
   stepText: { color: "#fff", fontSize: FONT.body, fontWeight: "800" },
 

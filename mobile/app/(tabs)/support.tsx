@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { View, Text, StyleSheet, ScrollView, Share, Linking, Alert } from "react-native";
+import * as WebBrowser from "expo-web-browser";
 import { useFocusEffect } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { useApp } from "@/lib/store";
@@ -25,15 +26,21 @@ export default function Support() {
   };
 
   // TODO: replace REPLACE_ME with your real payment link
-  // (e.g. https://www.buymeacoffee.com/yourname, https://ko-fi.com/yourname, or https://paypal.me/yourname/5)
-  const DONATE_URL = "https://www.buymeacoffee.com/REPLACE_ME";
+  // (e.g. https://ko-fi.com/yourname — Ko-fi's checkout shows the card form)
+  const DONATE_URL = "https://ko-fi.com/REPLACE_ME";
 
   const donate = async () => {
     if (DONATE_URL.includes("REPLACE_ME")) {
-      Alert.alert("Almost ready", "Add your real payment link in support.tsx (Buy Me a Coffee, Ko-fi, or PayPal.me) to enable donations.");
+      Alert.alert("Almost ready", "Donations are being set up — check back soon! 🐺");
       return;
     }
-    try { await Linking.openURL(DONATE_URL); } catch {}
+    try {
+      // Opens the payment page in a secure in-app window (card form is
+      // hosted by the payment provider — the app never touches card data).
+      await WebBrowser.openBrowserAsync(DONATE_URL);
+    } catch {
+      try { await Linking.openURL(DONATE_URL); } catch {}
+    }
   };
 
   return (

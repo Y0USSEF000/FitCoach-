@@ -6,8 +6,11 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from "react-native-svg";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { C, RADIUS, SPACING, FONT, shadow, glow } from "./theme";
 import { Mascot } from "./mascot";
+
+export type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
 // ─── Screen ─────────────────────────────────────────────────
 export function Screen({ children, edges, bg }: { children: React.ReactNode; edges?: any; bg?: string }) {
@@ -103,7 +106,7 @@ export function DuoButton({
 }: {
   label: string; onPress: () => void;
   color?: "primary" | "green" | "white" | "red";
-  loading?: boolean; disabled?: boolean; icon?: string; style?: ViewStyle;
+  loading?: boolean; disabled?: boolean; icon?: IconName; style?: ViewStyle;
 }) {
   const press = useRef(new Animated.Value(0)).current;
   const map = {
@@ -130,7 +133,12 @@ export function DuoButton({
           <LinearGradient colors={map.top} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={s.btn}>
             {loading
               ? <ActivityIndicator color={map.fg} />
-              : <Text style={[s.btnText, { color: map.fg }]}>{icon ? `${icon}  ` : ""}{label}</Text>}
+              : (
+                <View style={s.btnRow}>
+                  {icon ? <Ionicons name={icon} size={18} color={map.fg} /> : null}
+                  {label ? <Text style={[s.btnText, { color: map.fg }]}>{label}</Text> : null}
+                </View>
+              )}
           </LinearGradient>
         </Pressable>
       </Animated.View>
@@ -175,7 +183,7 @@ export function LogButton({
           {loading
             ? <ActivityIndicator color="#fff" size="large" />
             : <>
-                <Text style={s.logIcon}>📸</Text>
+                <Ionicons name="camera" size={26} color="#fff" />
                 <Text style={s.logText}>{label}</Text>
               </>
           }
@@ -187,8 +195,8 @@ export function LogButton({
 
 // ─── Option card (onboarding answers) ───────────────────────
 export function OptionCard({
-  label, emoji, selected, onPress,
-}: { label: string; emoji?: string; selected?: boolean; onPress: () => void }) {
+  label, icon, selected, onPress,
+}: { label: string; icon?: IconName; selected?: boolean; onPress: () => void }) {
   const scale = useRef(new Animated.Value(1)).current;
   const anim = (to: number) => Animated.spring(scale, { toValue: to, useNativeDriver: true, tension: 200, friction: 8 }).start();
   return (
@@ -201,10 +209,14 @@ export function OptionCard({
         selected && { borderColor: C.primary, backgroundColor: C.primarySoft },
         { transform: [{ scale }] },
       ]}>
-        {emoji ? <Text style={s.optionEmoji}>{emoji}</Text> : null}
+        {icon ? (
+          <View style={[s.optionIcon, selected && { backgroundColor: `${C.primary}22` }]}>
+            <Ionicons name={icon} size={22} color={selected ? C.primary : C.sub} />
+          </View>
+        ) : null}
         <Text style={[s.optionText, selected && { color: C.primary }]}>{label}</Text>
         <View style={[s.radio, selected && { borderColor: C.primary, backgroundColor: C.primary }]}>
-          {selected && <Text style={s.radioCheck}>✓</Text>}
+          {selected && <Ionicons name="checkmark" size={16} color="#fff" />}
         </View>
       </Animated.View>
     </Pressable>
@@ -234,12 +246,14 @@ export function TopBar({ progress, onBack, hearts }: { progress: number; onBack?
   return (
     <View style={s.topbar}>
       {onBack
-        ? <Pressable onPress={onBack} hitSlop={12}><Text style={s.close}>✕</Text></Pressable>
-        : <View style={{ width: 22 }} />}
+        ? <Pressable onPress={onBack} hitSlop={12}><Ionicons name="close" size={24} color={C.faint} /></Pressable>
+        : <View style={{ width: 24 }} />}
       <View style={s.topTrack}>
         <Animated.View style={[s.topFill, { width: widthPct }]} />
       </View>
-      {hearts != null ? <Text style={s.hearts}>❤️ {hearts}</Text> : <View style={{ width: 22 }} />}
+      {hearts != null
+        ? <View style={s.heartsRow}><Ionicons name="heart" size={16} color={C.red} /><Text style={s.hearts}>{hearts}</Text></View>
+        : <View style={{ width: 24 }} />}
     </View>
   );
 }
@@ -295,8 +309,8 @@ export function Ring({
 
 // ─── Animated macro bar ──────────────────────────────────────
 export function MacroBar({
-  label, eaten, target, unit, color, leftWord = "left",
-}: { label: string; eaten: number; target: number; unit: string; color: string; leftWord?: string }) {
+  label, icon, eaten, target, unit, color, leftWord = "left",
+}: { label: string; icon?: IconName; eaten: number; target: number; unit: string; color: string; leftWord?: string }) {
   const pct = Math.min(eaten / Math.max(target, 1), 1);
   const animated = useRef(new Animated.Value(0)).current;
 
@@ -310,7 +324,10 @@ export function MacroBar({
   return (
     <View style={{ marginBottom: SPACING.lg }}>
       <View style={s.barRow}>
-        <Text style={s.barLabel}>{label}</Text>
+        <View style={s.barLabelRow}>
+          {icon ? <Ionicons name={icon} size={16} color={color} /> : null}
+          <Text style={s.barLabel}>{label}</Text>
+        </View>
         <Text style={s.barSub}>
           <Text style={{ color: color, fontWeight: "900" }}>{Math.round(eaten)}</Text>
           {` / ${Math.round(target)} ${unit}`}
@@ -327,10 +344,10 @@ export function MacroBar({
 // ─── Stat bubble ─────────────────────────────────────────────
 export function Stat({
   icon, value, label, color = C.text,
-}: { icon: string; value: string; label: string; color?: string }) {
+}: { icon: IconName; value: string; label: string; color?: string }) {
   return (
     <View style={s.stat}>
-      <Text style={s.statIcon}>{icon}</Text>
+      <Ionicons name={icon} size={22} color={color} style={{ marginBottom: 6 }} />
       <Text style={[s.statValue, { color }]}>{value}</Text>
       <Text style={s.statLabel}>{label}</Text>
     </View>
@@ -359,6 +376,7 @@ const s = StyleSheet.create({
   btnShadow: { position: "absolute", left: 0, right: 0, top: 4, bottom: -4 },
   btnWrap: { borderRadius: RADIUS.md, overflow: "hidden" },
   btn: { borderRadius: RADIUS.md, paddingVertical: 17, paddingHorizontal: 20, alignItems: "center", justifyContent: "center" },
+  btnRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   btnText: { fontWeight: "900", fontSize: FONT.body, letterSpacing: 1, textTransform: "uppercase" },
 
   logGlow: {
@@ -370,7 +388,6 @@ const s = StyleSheet.create({
     borderRadius: RADIUS.xl, paddingVertical: 20, paddingHorizontal: 32,
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12,
   },
-  logIcon: { fontSize: 24 },
   logText: { color: "#fff", fontWeight: "900", fontSize: 18, letterSpacing: 1.2, textTransform: "uppercase" },
 
   option: {
@@ -379,13 +396,15 @@ const s = StyleSheet.create({
     marginBottom: SPACING.md, borderWidth: 1.5, borderColor: C.border,
     flexDirection: "row", alignItems: "center",
   },
-  optionEmoji: { fontSize: 26, marginRight: 14 },
+  optionIcon: {
+    width: 44, height: 44, borderRadius: 22, backgroundColor: C.bgSoft,
+    alignItems: "center", justifyContent: "center", marginRight: 14,
+  },
   optionText: { color: C.text, fontSize: FONT.h3, fontWeight: "700", flex: 1 },
   radio: {
     width: 26, height: 26, borderRadius: 13, borderWidth: 2,
     borderColor: C.borderStrong, alignItems: "center", justifyContent: "center",
   },
-  radioCheck: { color: "#fff", fontSize: 14, fontWeight: "900" },
 
   speechRow: { flexDirection: "row", alignItems: "flex-start", marginBottom: SPACING.xl },
   bubble: {
@@ -404,6 +423,7 @@ const s = StyleSheet.create({
   close: { color: C.faint, fontSize: 22, fontWeight: "800", width: 22 },
   topTrack: { flex: 1, height: 10, borderRadius: RADIUS.pill, backgroundColor: C.track, overflow: "hidden" },
   topFill: { height: 10, borderRadius: RADIUS.pill, backgroundColor: C.primary },
+  heartsRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   hearts: { color: C.red, fontSize: FONT.small, fontWeight: "800" },
 
   ringCenter: { position: "absolute", alignItems: "center" },
@@ -412,6 +432,7 @@ const s = StyleSheet.create({
   ringSub: { color: C.faint, fontSize: FONT.tiny, marginTop: 4 },
 
   barRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  barLabelRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   barLabel: { color: C.text, fontWeight: "800", fontSize: FONT.body },
   barSub: { color: C.sub, fontSize: FONT.small },
   barLeft: { fontSize: FONT.tiny, fontWeight: "800", marginTop: 4, opacity: 0.8 },

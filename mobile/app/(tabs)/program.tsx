@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
 import { View, Text, ScrollView, StyleSheet, ActivityIndicator } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useApp } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { api, Targets } from "@/lib/api";
-import { Card, DuoButton, Screen, Entrance } from "@/lib/ui";
+import { Card, DuoButton, Screen, Entrance, IconName } from "@/lib/ui";
 import { Mascot } from "@/lib/mascot";
 import { C, SPACING, FONT, RADIUS, macroColors, shadow } from "@/lib/theme";
 
@@ -15,6 +17,12 @@ const MEAL_COLORS: Record<string, string> = {
   "🌙": C.primary, "🍎": macroColors.protein,
 };
 const mealColor = (e: string) => MEAL_COLORS[e] ?? C.primary;
+
+// Icon shown for each meal-time (the AI's emoji is only used as an anchor).
+const MEAL_ICONS: Record<string, IconName> = {
+  "🌅": "partly-sunny", "☀️": "sunny", "☀": "sunny", "🌙": "moon", "🍎": "nutrition",
+};
+const mealIcon = (e: string): IconName => MEAL_ICONS[e] ?? "restaurant";
 
 type ParsedMeal = { emoji: string; title: string; body: string; kcal?: string };
 
@@ -62,8 +70,21 @@ export default function Program() {
   const [targets, setTargets] = useState<Targets | null>(null);
 
   useFocusEffect(useCallback(() => {
-    (async () => { try { const me = await api.me(); setTargets(me?.user?.targets ?? null); } catch {} })();
-  }, []));
+    (async () => {
+      try { const me = await api.me(); setTargets(me?.user?.targets ?? null); } catch {}
+      // Restore the last generated plan so it survives tab switches & restarts
+      // (no wasted AI calls, instant screen).
+      if (!plan) {
+        try {
+          const cached = await AsyncStorage.getItem(`plan:${lang}`);
+          if (cached) {
+            const p = JSON.parse(cached);
+            setPlan(p.plan ?? null); setCoach(p.coach ?? "");
+          }
+        } catch {}
+      }
+    })();
+  }, [lang]));
 
   const generate = async () => {
     setLoading(true);
@@ -73,6 +94,7 @@ export default function Program() {
       try {
         const out = await api.program();
         setPlan(out.plan); setCoach(out.coach ?? "");
+        try { await AsyncStorage.setItem(`plan:${lang}`, JSON.stringify({ plan: out.plan, coach: out.coach ?? "" })); } catch {}
         setLoading(false);
         return;
       } catch {
@@ -83,11 +105,11 @@ export default function Program() {
     setLoading(false);
   };
 
-  const meals = [
-    { emoji: "🌅", key: "breakfast", color: macroColors.calories },
-    { emoji: "☀️", key: "lunch", color: macroColors.carbs },
-    { emoji: "🌙", key: "dinner", color: C.primary },
-    { emoji: "🍎", key: "snack", color: macroColors.protein },
+  const meals: { icon: IconName; key: string; color: string }[] = [
+    { icon: "partly-sunny", key: "breakfast", color: macroColors.calories },
+    { icon: "sunny", key: "lunch", color: macroColors.carbs },
+    { icon: "moon", key: "dinner", color: C.primary },
+    { icon: "nutrition", key: "snack", color: macroColors.protein },
   ];
 
   return (
@@ -96,7 +118,10 @@ export default function Program() {
 
         {/* Title */}
         <Entrance delay={0}>
-          <Text style={s.title}>📋 {t(lang, "program")}</Text>
+          <View style={s.titleRow}>
+            <Ionicons name="clipboard" size={22} color={C.primary} />
+            <Text style={s.title}>{t(lang, "program")}</Text>
+          </View>
         </Entrance>
 
         {!plan && !loading && (
@@ -119,7 +144,10 @@ export default function Program() {
             {targets && (
               <Entrance delay={120}>
                 <LinearGradient colors={["#2d1f52", "#1e1535"]} style={[s.targetCard, shadow(1)]}>
-                  <Text style={s.targetHeading}>🎯 {t(lang, "planned_for")}</Text>
+                  <View style={s.targetHeadRow}>
+                    <Ionicons name="flag" size={14} color={C.sub} />
+                    <Text style={s.targetHeading}>{t(lang, "planned_for")}</Text>
+                  </View>
                   <View style={s.targetRow}>
                     {[
                       { v: `${targets.calories}`, u: "kcal", c: macroColors.calories },
@@ -148,7 +176,7 @@ export default function Program() {
                       colors={[`${m.color}20`, `${m.color}08`]}
                       style={[s.mealPill, { borderColor: `${m.color}40` }]}
                     >
-                      <Text style={s.mealEmoji}>{m.emoji}</Text>
+                      <Ionicons name={m.icon} size={18} color={m.color} />
                       <Text style={[s.mealText, { color: m.color }]}>{t(lang, m.key)}</Text>
                     </LinearGradient>
                   ))}
@@ -157,7 +185,7 @@ export default function Program() {
             </Entrance>
 
             <Entrance delay={240}>
-              <DuoButton label={t(lang, "get_program")} icon="✨" onPress={generate} />
+              <DuoButton label={t(lang, "get_program")} icon="sparkles" onPress={generate} />
             </Entrance>
           </>
         )}
@@ -181,7 +209,8 @@ export default function Program() {
               <Entrance delay={0}>
                 <LinearGradient colors={["#2d1f52", "#1e1535"]} style={[s.coachCard, shadow(1)]}>
                   <View style={s.coachHeader}>
-                    <Text style={s.coachBadge}>💬 FANG</Text>
+                    <Ionicons name="chatbubble" size={13} color={C.primary} />
+                    <Text style={s.coachBadge}>FANG</Text>
                     <View style={s.coachDot} />
                   </View>
                   <Text style={s.coachText}>{coach}</Text>
@@ -192,7 +221,10 @@ export default function Program() {
             {/* How to use — explainer */}
             <Entrance delay={40}>
               <Card style={s.introCard} accent={C.primary}>
-                <Text style={s.introTitle}>📖 {t(lang, "how_to_use")}</Text>
+                <View style={s.introTitleRow}>
+                  <Ionicons name="book" size={17} color={C.text} />
+                  <Text style={s.introTitle}>{t(lang, "how_to_use")}</Text>
+                </View>
                 <Text style={s.introText}>{t(lang, "how_to_use_body")}</Text>
               </Card>
             </Entrance>
@@ -205,7 +237,7 @@ export default function Program() {
                   <Card style={s.mealCard} accent={col}>
                     <View style={s.mealHead}>
                       <View style={[s.mealIcon, { backgroundColor: `${col}22` }]}>
-                        <Text style={{ fontSize: 22 }}>{m.emoji}</Text>
+                        <Ionicons name={mealIcon(m.emoji)} size={22} color={col} />
                       </View>
                       <Text style={[s.mealTitle, { color: col }]}>{m.title}</Text>
                       {m.kcal ? (
@@ -228,10 +260,13 @@ export default function Program() {
             {tips.length > 0 && (
               <Entrance delay={300}>
                 <Card style={s.tipsCard} accent={C.green}>
-                  <Text style={s.tipsTitle}>💡 {t(lang, "tips")}</Text>
+                  <View style={s.tipsTitleRow}>
+                    <Ionicons name="bulb" size={17} color={C.green} />
+                    <Text style={s.tipsTitle}>{t(lang, "tips")}</Text>
+                  </View>
                   {tips.map((tip, i) => (
                     <View key={i} style={s.tipRow}>
-                      <Text style={s.tipCheck}>✓</Text>
+                      <Ionicons name="checkmark-circle" size={16} color={C.green} style={{ marginTop: 2 }} />
                       <Text style={s.tipText}>{tip}</Text>
                     </View>
                   ))}
@@ -240,7 +275,7 @@ export default function Program() {
             )}
 
             <Entrance delay={360}>
-              <DuoButton color="white" icon="↻" label={t(lang, "get_program")} onPress={generate} />
+              <DuoButton color="white" icon="refresh" label={t(lang, "get_program")} onPress={generate} />
             </Entrance>
           </>
           );
@@ -252,7 +287,8 @@ export default function Program() {
 
 const s = StyleSheet.create({
   wrap: { padding: SPACING.lg, paddingBottom: 60 },
-  title: { color: C.text, fontSize: FONT.h2, fontWeight: "900", marginBottom: SPACING.lg, marginTop: SPACING.xs },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: SPACING.lg, marginTop: SPACING.xs },
+  title: { color: C.text, fontSize: FONT.h2, fontWeight: "900" },
 
   heroCard: {
     borderRadius: RADIUS.xl, padding: SPACING.xxl, alignItems: "center",
@@ -271,7 +307,8 @@ const s = StyleSheet.create({
   heroSub: { color: C.sub, fontSize: FONT.body, fontWeight: "600", textAlign: "center", marginTop: SPACING.sm, lineHeight: 22, paddingHorizontal: SPACING.md },
 
   targetCard: { borderRadius: RADIUS.lg, padding: SPACING.xl, marginBottom: SPACING.lg, borderWidth: 1, borderColor: C.border },
-  targetHeading: { color: C.sub, fontSize: FONT.small, fontWeight: "900", marginBottom: SPACING.lg, letterSpacing: 1, textTransform: "uppercase" },
+  targetHeadRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: SPACING.lg },
+  targetHeading: { color: C.sub, fontSize: FONT.small, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase" },
   targetRow: { flexDirection: "row", justifyContent: "space-between" },
   targetItem: { alignItems: "center", flex: 1 },
   targetValue: { fontSize: FONT.h3, fontWeight: "900" },
@@ -283,7 +320,6 @@ const s = StyleSheet.create({
     flexDirection: "row", alignItems: "center", borderWidth: 1.5,
     borderRadius: RADIUS.pill, paddingVertical: 10, paddingHorizontal: 16, gap: 8,
   },
-  mealEmoji: { fontSize: 18 },
   mealText: { fontSize: FONT.small, fontWeight: "800" },
 
   loadingWrap: { alignItems: "center", marginTop: 40, gap: SPACING.lg },
@@ -305,7 +341,8 @@ const s = StyleSheet.create({
   planText: { color: C.text, fontSize: FONT.body, fontWeight: "600", lineHeight: 28 },
 
   introCard: { marginBottom: SPACING.lg },
-  introTitle: { color: C.text, fontSize: FONT.h3, fontWeight: "900", marginBottom: SPACING.sm },
+  introTitleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginBottom: SPACING.sm },
+  introTitle: { color: C.text, fontSize: FONT.h3, fontWeight: "900" },
   introText: { color: C.sub, fontSize: FONT.body, fontWeight: "600", lineHeight: 22 },
 
   mealCard: { marginBottom: SPACING.md },
@@ -317,8 +354,8 @@ const s = StyleSheet.create({
   mealBody: { color: C.text, fontSize: FONT.body, fontWeight: "600", lineHeight: 24, marginTop: SPACING.md },
 
   tipsCard: { marginBottom: SPACING.lg },
-  tipsTitle: { color: C.text, fontSize: FONT.h3, fontWeight: "900", marginBottom: SPACING.md },
+  tipsTitleRow: { flexDirection: "row", alignItems: "center", gap: 7, marginBottom: SPACING.md },
+  tipsTitle: { color: C.text, fontSize: FONT.h3, fontWeight: "900" },
   tipRow: { flexDirection: "row", gap: SPACING.sm, marginBottom: SPACING.sm, alignItems: "flex-start" },
-  tipCheck: { color: C.green, fontSize: FONT.body, fontWeight: "900", marginTop: 1 },
   tipText: { flex: 1, color: C.sub, fontSize: FONT.body, fontWeight: "600", lineHeight: 22 },
 });

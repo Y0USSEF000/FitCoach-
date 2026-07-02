@@ -16,17 +16,31 @@ app.UseCors();
 // Resolve the signed-in account from the X-Auth-Token header.
 User? Auth(HttpRequest r, UserStore store) => store.GetByToken(r.Headers["X-Auth-Token"].FirstOrDefault());
 
+// The app sends its local date/time so logs follow the USER's clock, not the
+// server's (the cloud server runs on UTC — wrong day boundary & meal times).
+string ClientDate(HttpRequest r)
+{
+    var d = r.Headers["X-Client-Date"].FirstOrDefault();
+    return d != null && System.Text.RegularExpressions.Regex.IsMatch(d, @"^\d{4}-\d{2}-\d{2}$") ? d : UserStore.Today();
+}
+string ClientTime(HttpRequest r)
+{
+    var t = r.Headers["X-Client-Time"].FirstOrDefault();
+    return t != null && System.Text.RegularExpressions.Regex.IsMatch(t, @"^\d{2}:\d{2}$") ? t : UserStore.NowTime();
+}
+
 // Turn a nutrition result into a logged meal and return the standard response
 // (same shape as /api/analyze) so the app can reuse one handler everywhere.
-object LogFood(UserStore store, User u, FitWolf.Api.Models.FoodAnalysisResult r)
+object LogFood(UserStore store, User u, FitWolf.Api.Models.FoodAnalysisResult r, HttpRequest http)
 {
+    var date = ClientDate(http);
     var meal = new Meal
     {
         Food = r.FoodName, Protein = r.Protein, Carbs = r.Carbs, Fat = r.Fat,
-        Calories = r.Calories, EstimatedGrams = r.EstimatedGrams, Time = UserStore.NowTime(),
+        Calories = r.Calories, EstimatedGrams = r.EstimatedGrams, Time = ClientTime(http),
     };
-    store.AddMeal(u.Email, meal);
-    var after = UserStore.TodayLog(store.Get(u.Email)!);
+    store.AddMeal(u.Email, meal, date);
+    var after = UserStore.TodayLog(store.Get(u.Email)!, date);
     return new { result = r, meal, remaining = new {
         calories = u.Targets!.Calories - after.Calories,
         protein = u.Targets.Protein - after.Protein,
@@ -132,14 +146,14 @@ app.MapGet("/api/me", (HttpRequest http, UserStore store, IConfiguration cfg) =>
     if ((cfg.GetValue<bool?>("FoundersOpen") ?? true) && !u.IsFounder) { u.IsFounder = true; store.Set(u.Email, u); }
     if (!u.ProfileComplete) return Results.Ok(new { user = u, profileComplete = false });
     var (bmi, cat) = NutritionService.CalculateBmi(u.Weight, u.Height);
-    return Results.Ok(new { user = u, profileComplete = true, today = UserStore.TodayLog(u), bmi, bmiCategory = cat });
+    return Results.Ok(new { user = u, profileComplete = true, today = UserStore.TodayLog(u, ClientDate(http)), bmi, bmiCategory = cat });
 });
 
 app.MapGet("/api/status", (HttpRequest http, UserStore store) =>
 {
     var u = Auth(http, store);
     if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
-    return Results.Ok(new { targets = u.Targets, today = UserStore.TodayLog(u) });
+    return Results.Ok(new { targets = u.Targets, today = UserStore.TodayLog(u, ClientDate(http)) });
 });
 
 app.MapGet("/api/program", async (HttpRequest http, UserStore store, GeminiService gemini) =>
@@ -165,23 +179,9 @@ app.MapPost("/api/analyze", async (HttpRequest http, UserStore store, GeminiServ
     using var ms = new MemoryStream();
     await file.CopyToAsync(ms);
 
-    var eaten = UserStore.TodayLog(u);
+    var eaten = UserStore.TodayLog(u, ClientDate(http));
     var r = await gemini.AnalyzeFoodAsync(ms.ToArray(), u.Targets, eaten, u.Lang);
-
-    var meal = new Meal
-    {
-        Food = r.FoodName, Protein = r.Protein, Carbs = r.Carbs, Fat = r.Fat,
-        Calories = r.Calories, EstimatedGrams = r.EstimatedGrams, Time = UserStore.NowTime(),
-    };
-    store.AddMeal(u.Email, meal);
-
-    var after = UserStore.TodayLog(store.Get(u.Email)!);
-    return Results.Ok(new { result = r, meal, remaining = new {
-        calories = u.Targets.Calories - after.Calories,
-        protein = u.Targets.Protein - after.Protein,
-        carbs = u.Targets.Carbs - after.Carbs,
-        fat = u.Targets.Fat - after.Fat,
-    }});
+    return Results.Ok(LogFood(store, u, r, http));
 });
 
 // Search a food by typed name → a LIST of options to choose from (does NOT log).
@@ -201,7 +201,7 @@ app.MapPost("/api/food/log", (FitWolf.Api.Models.FoodAnalysisResult item, HttpRe
     var u = Auth(http, store);
     if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
     if (u.Targets is null) return Results.BadRequest(new { error = "no_profile" });
-    return Results.Ok(LogFood(store, u, item));
+    return Results.Ok(LogFood(store, u, item, http));
 });
 
 // Scan a barcode → Open Food Facts product nutrition, logged as a meal.
@@ -212,15 +212,88 @@ app.MapGet("/api/food/barcode/{code}", async (string code, double? grams, HttpRe
     if (u.Targets is null) return Results.BadRequest(new { error = "no_profile" });
     var r = await food.LookupBarcodeAsync(code, grams ?? 0);
     if (r is null) return Results.NotFound(new { error = "product_not_found" });
-    return Results.Ok(LogFood(store, u, r));
+    return Results.Ok(LogFood(store, u, r, http));
 });
 
 app.MapPost("/api/undo", (HttpRequest http, UserStore store) =>
 {
     var u = Auth(http, store);
     if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
-    var meal = store.RemoveLastMeal(u.Email);
+    var meal = store.RemoveLastMeal(u.Email, ClientDate(http));
     return Results.Ok(new { removed = meal });
+});
+
+// ═══════════════════ WATER / EXERCISE / WEIGHT / HISTORY ═══════════════════
+
+// Add water (ml). Negative ml removes (tap a filled glass to un-drink it).
+app.MapPost("/api/water", (WaterBody body, HttpRequest http, UserStore store) =>
+{
+    var u = Auth(http, store);
+    if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+    var total = store.AddWater(u.Email, body.Ml, ClientDate(http));
+    return Results.Ok(new { waterMl = total });
+});
+
+// Log a workout in plain words → AI estimates calories burned → added to today.
+app.MapPost("/api/exercise", async (ExerciseBody body, HttpRequest http, UserStore store, GeminiService gemini) =>
+{
+    var u = Auth(http, store);
+    if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+    if (string.IsNullOrWhiteSpace(body.Text)) return Results.BadRequest(new { error = "empty_text" });
+
+    var est = await gemini.EstimateExerciseAsync(body.Text.Trim(), u, u.Lang);
+    var entry = new ExerciseEntry
+    {
+        Activity = est.Activity, Minutes = est.Minutes,
+        Calories = est.CaloriesBurned, Time = ClientTime(http),
+    };
+    store.AddExercise(u.Email, entry, ClientDate(http));
+    var today = UserStore.TodayLog(store.Get(u.Email)!, ClientDate(http));
+    return Results.Ok(new { result = est, exercise = entry, today });
+});
+
+// Log today's weight → saved to history + profile & targets recalculated.
+app.MapPost("/api/weight", (WeightBody body, HttpRequest http, UserStore store) =>
+{
+    var u = Auth(http, store);
+    if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+    if (body.Kg is < 25 or > 400) return Results.BadRequest(new { error = "invalid_weight" });
+
+    u.Weight = body.Kg;
+    u.WeightLog[ClientDate(http)] = body.Kg;
+    if (u.ProfileComplete)
+        u.Targets = NutritionService.CalculateTargets(u.Height, u.Weight, u.Age, u.Gender, u.Activity, u.Goal);
+    store.Set(u.Email, u);
+    var (bmi, cat) = NutritionService.CalculateBmi(u.Weight, u.Height);
+    return Results.Ok(new { weight = u.Weight, targets = u.Targets, weightLog = u.WeightLog, bmi, bmiCategory = cat });
+});
+
+// Last N days summary — powers the Progress screen.
+app.MapGet("/api/history", (HttpRequest http, UserStore store, int? days) =>
+{
+    var u = Auth(http, store);
+    if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+    int n = Math.Clamp(days ?? 7, 1, 90);
+    var end = DateTime.TryParse(ClientDate(http), out var parsed) ? parsed : DateTime.Now;
+
+    var list = new List<object>();
+    for (int i = n - 1; i >= 0; i--)
+    {
+        var key = end.AddDays(-i).ToString("yyyy-MM-dd");
+        u.Days.TryGetValue(key, out var day);
+        list.Add(new
+        {
+            date = key,
+            calories = day?.Calories ?? 0,
+            protein = day?.Protein ?? 0,
+            carbs = day?.Carbs ?? 0,
+            fat = day?.Fat ?? 0,
+            waterMl = day?.WaterMl ?? 0,
+            burned = day?.Burned ?? 0,
+            meals = day?.Meals.Count ?? 0,
+        });
+    }
+    return Results.Ok(new { days = list, weightLog = u.WeightLog, targets = u.Targets, weight = u.Weight });
 });
 
 app.MapGet("/api/notifications", (HttpRequest http, UserStore store) =>
@@ -260,3 +333,6 @@ app.Run();
 
 record LangBody(string Lang);
 record FoodSearchRequest(string Query, double Grams);
+record WaterBody(double Ml);
+record ExerciseBody(string Text);
+record WeightBody(double Kg);

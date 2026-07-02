@@ -2,10 +2,11 @@ import { useCallback, useState } from "react";
 import { View, Text, ScrollView, Switch, Pressable, TextInput, StyleSheet, Alert, Animated } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useApp } from "@/lib/store";
 import { LANGUAGES, Lang, t } from "@/lib/i18n";
 import { api, NotificationPrefs } from "@/lib/api";
-import { DuoButton, Screen, Entrance } from "@/lib/ui";
+import { DuoButton, Screen, Entrance, IconName } from "@/lib/ui";
 import { C, SPACING, FONT, RADIUS, shadow } from "@/lib/theme";
 import { requestPermissions, rescheduleAll } from "@/lib/notifications";
 
@@ -56,25 +57,31 @@ export default function Settings() {
       <ScrollView contentContainerStyle={s.wrap} showsVerticalScrollIndicator={false}>
 
         <Entrance delay={0}>
-          <Text style={s.title}>⚙️ {t(lang, "settings")}</Text>
+          <View style={s.titleRow}>
+            <Ionicons name="settings" size={22} color={C.primary} />
+            <Text style={s.title}>{t(lang, "settings")}</Text>
+          </View>
         </Entrance>
 
         {/* Notifications block */}
         <Entrance delay={60}>
           <View style={[s.section, shadow(1)]}>
             <LinearGradient colors={["#1e1535", "#130f22"]} style={s.sectionGrad}>
-              <Text style={s.sectionTitle}>🔔 {t(lang, "notifications")}</Text>
+              <View style={s.sectionTitleRow}>
+                <Ionicons name="notifications" size={18} color={C.primary} />
+                <Text style={s.sectionTitle}>{t(lang, "notifications")}</Text>
+              </View>
 
               <ToggleRow
-                icon="🍽️" label={t(lang, "meal_reminders")}
+                icon="restaurant" label={t(lang, "meal_reminders")}
                 value={prefs.mealReminders} onChange={(v) => update({ mealReminders: v })}
               />
               <ToggleRow
-                icon="💧" label={t(lang, "water_reminders")}
+                icon="water" label={t(lang, "water_reminders")}
                 value={prefs.waterReminders} onChange={(v) => update({ waterReminders: v })}
               />
               <ToggleRow
-                icon="👀" label={t(lang, "did_you_eat")}
+                icon="eye" label={t(lang, "did_you_eat")}
                 value={prefs.didYouEatToday} onChange={(v) => update({ didYouEatToday: v })}
               />
 
@@ -104,7 +111,7 @@ export default function Settings() {
                 </View>
               )}
 
-              <DuoButton label={t(lang, "save")} icon="💾" onPress={save} style={{ marginTop: SPACING.lg }} />
+              <DuoButton label={t(lang, "save")} icon="save" onPress={save} style={{ marginTop: SPACING.lg }} />
             </LinearGradient>
           </View>
         </Entrance>
@@ -113,7 +120,10 @@ export default function Settings() {
         <Entrance delay={120}>
           <View style={[s.section, shadow(1)]}>
             <LinearGradient colors={["#1e1535", "#130f22"]} style={s.sectionGrad}>
-              <Text style={s.sectionTitle}>🌍 {t(lang, "change_lang")}</Text>
+              <View style={s.sectionTitleRow}>
+                <Ionicons name="globe" size={18} color={C.primary} />
+                <Text style={s.sectionTitle}>{t(lang, "change_lang")}</Text>
+              </View>
               <View style={s.langGrid}>
                 {LANGUAGES.map((l) => {
                   const active = lang === l.code;
@@ -129,7 +139,7 @@ export default function Settings() {
                         <Text style={[s.langText, active && { color: C.primary, fontWeight: "900" }]}>
                           {l.label}
                         </Text>
-                        {active && <View style={s.langCheck}><Text style={{ color: "#fff", fontSize: 10, fontWeight: "900" }}>✓</Text></View>}
+                        {active && <View style={s.langCheck}><Ionicons name="checkmark" size={11} color="#fff" /></View>}
                       </LinearGradient>
                     </Pressable>
                   );
@@ -143,7 +153,7 @@ export default function Settings() {
         <Entrance delay={180}>
           <View style={[s.dangerSection, shadow(1)]}>
             <Text style={s.dangerLabel}>DANGER ZONE</Text>
-            <DuoButton color="red" icon="🔄" label={t(lang, "reset")} onPress={reset} />
+            <DuoButton color="red" icon="refresh" label={t(lang, "reset")} onPress={reset} />
           </View>
         </Entrance>
       </ScrollView>
@@ -151,10 +161,10 @@ export default function Settings() {
   );
 }
 
-function ToggleRow({ icon, label, value, onChange }: { icon: string; label: string; value: boolean; onChange: (v: boolean) => void }) {
+function ToggleRow({ icon, label, value, onChange }: { icon: IconName; label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <View style={s.row}>
-      <Text style={s.rowIcon}>{icon}</Text>
+      <Ionicons name={icon} size={19} color={C.sub} style={s.rowIcon} />
       <Text style={s.rowLabel}>{label}</Text>
       <Switch
         value={value} onValueChange={onChange}
@@ -167,14 +177,16 @@ function ToggleRow({ icon, label, value, onChange }: { icon: string; label: stri
 
 const s = StyleSheet.create({
   wrap: { padding: SPACING.lg, paddingBottom: 60 },
-  title: { color: C.text, fontSize: FONT.h2, fontWeight: "900", marginBottom: SPACING.lg, marginTop: SPACING.xs },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: SPACING.lg, marginTop: SPACING.xs },
+  title: { color: C.text, fontSize: FONT.h2, fontWeight: "900" },
 
   section: { borderRadius: RADIUS.lg, marginBottom: SPACING.lg, overflow: "hidden", borderWidth: 1, borderColor: C.border },
   sectionGrad: { padding: SPACING.xl },
-  sectionTitle: { color: C.text, fontSize: FONT.h3, fontWeight: "800", marginBottom: SPACING.lg },
+  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: SPACING.lg },
+  sectionTitle: { color: C.text, fontSize: FONT.h3, fontWeight: "800" },
 
   row: { flexDirection: "row", alignItems: "center", paddingVertical: SPACING.md, borderBottomWidth: 1, borderBottomColor: C.border },
-  rowIcon: { fontSize: 20, marginRight: SPACING.md, width: 28 },
+  rowIcon: { marginRight: SPACING.md, width: 28 },
   rowLabel: { color: C.text, fontSize: FONT.body, flex: 1, fontWeight: "700" },
 
   subBlock: { marginTop: SPACING.md, paddingTop: SPACING.md },

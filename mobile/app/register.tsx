@@ -4,7 +4,7 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useApp } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import { Screen, DuoButton, TopBar, SpeechBubble } from "@/lib/ui";
+import { Screen, DuoButton, TopBar, SpeechBubble, Entrance } from "@/lib/ui";
 import { C, RADIUS, SPACING, FONT } from "@/lib/theme";
 
 export default function Register() {
@@ -36,30 +36,38 @@ export default function Register() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <TopBar progress={0.9} onBack={() => router.back()} />
         <View style={s.body}>
-          <SpeechBubble pose="hero">{t(lang, "create_title")} 🎉</SpeechBubble>
-          <Text style={s.email}>{email}</Text>
+          <Entrance delay={0}>
+            <SpeechBubble pose="hero">{t(lang, "create_title")} 🎉</SpeechBubble>
+          </Entrance>
+          <Entrance delay={80}>
+            <Text style={s.email}>{email}</Text>
+          </Entrance>
 
-          <TextInput
-            style={s.input}
-            placeholder={t(lang, "name_ph")}
-            placeholderTextColor={C.faint}
-            value={name}
-            onChangeText={setName}
-            autoCapitalize="words"
-            autoFocus
-          />
-          <TextInput
-            style={[s.input, { marginTop: SPACING.md }]}
-            placeholder={t(lang, "password_ph")}
-            placeholderTextColor={C.faint}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            onSubmitEditing={submit}
-          />
+          <Entrance delay={160}>
+            <TextInput
+              style={s.input}
+              placeholder={t(lang, "name_ph")}
+              placeholderTextColor={C.faint}
+              value={name}
+              onChangeText={setName}
+              autoCapitalize="words"
+              autoFocus
+            />
+            <TextInput
+              style={[s.input, { marginTop: SPACING.md }]}
+              placeholder={t(lang, "password_ph")}
+              placeholderTextColor={C.faint}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              onSubmitEditing={submit}
+            />
+          </Entrance>
 
           <View style={{ flex: 1 }} />
-          <DuoButton label={t(lang, "create_btn")} icon="🚀" loading={busy} disabled={!name || password.length < 6} onPress={submit} />
+          <Entrance delay={240} dy={12}>
+            <DuoButton label={t(lang, "create_btn")} icon="rocket" loading={busy} disabled={!name || password.length < 6} onPress={submit} />
+          </Entrance>
         </View>
       </KeyboardAvoidingView>
     </Screen>

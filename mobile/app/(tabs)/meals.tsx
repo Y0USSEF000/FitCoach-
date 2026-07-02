@@ -2,6 +2,8 @@ import { useCallback, useState } from "react";
 import { Text, ScrollView, View, StyleSheet, RefreshControl, Pressable } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
+import type { IconName } from "@/lib/ui";
 import { useApp } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { api, DayLog } from "@/lib/api";
@@ -12,12 +14,14 @@ import { C, SPACING, FONT, RADIUS, macroColors, shadow, glow } from "@/lib/theme
 export default function Meals() {
   const { lang } = useApp();
   const [day, setDay] = useState<DayLog | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = async () => {
     const me = await api.me();
     setDay(me?.today ?? null);
   };
   useFocusEffect(useCallback(() => { load(); }, []));
+  const onRefresh = async () => { setRefreshing(true); await load(); setRefreshing(false); };
 
   const undo = async () => { await api.undo(); await load(); };
   const meals = day?.meals ?? [];
@@ -27,12 +31,15 @@ export default function Meals() {
       <ScrollView
         contentContainerStyle={s.wrap}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={false} onRefresh={load} tintColor={C.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} />}
       >
         {/* Header */}
         <Entrance delay={0}>
           <View style={s.header}>
-            <Text style={s.title}>🥗 {t(lang, "meals")}</Text>
+            <View style={s.titleRow}>
+              <Ionicons name="restaurant" size={22} color={C.primary} />
+              <Text style={s.title}>{t(lang, "meals")}</Text>
+            </View>
             <View style={s.dateBadge}>
               <Text style={s.dateText}>
                 {new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
@@ -56,6 +63,9 @@ export default function Meals() {
             {meals.map((m, i) => {
               const mealColors = [macroColors.calories, macroColors.protein, macroColors.carbs, macroColors.fat];
               const accent = mealColors[i % mealColors.length];
+              // Time-of-day icon: breakfast / lunch / dinner / late night.
+              const h = parseInt((m.time || "12").split(":")[0], 10);
+              const timeIcon: IconName = h < 11 ? "partly-sunny" : h < 16 ? "sunny" : h < 21 ? "moon" : "cloudy-night";
               return (
                 <Entrance key={i} delay={i * 60}>
                   <View style={[s.mealCard, shadow(2)]}>
@@ -68,6 +78,7 @@ export default function Meals() {
 
                     <View style={s.mealContent}>
                       <View style={s.mealTop}>
+                        <Ionicons name={timeIcon} size={17} color={accent} style={{ marginRight: 7 }} />
                         <Text style={s.foodName} numberOfLines={1}>{m.food}</Text>
                         <View style={[s.timePill, { backgroundColor: `${accent}18`, borderColor: `${accent}40` }]}>
                           <Text style={[s.timeText, { color: accent }]}>{m.time}</Text>
@@ -77,10 +88,10 @@ export default function Meals() {
                       <Text style={s.gramsText}>~{m.estimatedGrams}g serving</Text>
 
                       <View style={s.macroRow}>
-                        <MacroChip value={Math.round(m.calories)} label="kcal" color={macroColors.calories} icon="🔥" />
-                        <MacroChip value={m.protein} label="protein" color={macroColors.protein} icon="🥩" />
-                        <MacroChip value={m.carbs} label="carbs" color={macroColors.carbs} icon="🍚" />
-                        <MacroChip value={m.fat} label="fat" color={macroColors.fat} icon="🥑" />
+                        <MacroChip value={Math.round(m.calories)} label="kcal" color={macroColors.calories} icon="flame" />
+                        <MacroChip value={m.protein} label="protein" color={macroColors.protein} icon="fish" />
+                        <MacroChip value={m.carbs} label="carbs" color={macroColors.carbs} icon="nutrition" />
+                        <MacroChip value={m.fat} label="fat" color={macroColors.fat} icon="egg" />
                       </View>
                     </View>
                   </View>
@@ -110,7 +121,7 @@ export default function Meals() {
             </Entrance>
 
             <Entrance delay={meals.length * 60 + 120}>
-              <DuoButton color="red" icon="↩️" label={t(lang, "undo_last")} onPress={undo} />
+              <DuoButton color="red" icon="arrow-undo" label={t(lang, "undo_last")} onPress={undo} />
             </Entrance>
           </>
         )}
@@ -119,10 +130,10 @@ export default function Meals() {
   );
 }
 
-function MacroChip({ value, label, color, icon }: { value: number; label: string; color: string; icon: string }) {
+function MacroChip({ value, label, color, icon }: { value: number; label: string; color: string; icon: IconName }) {
   return (
     <View style={[s.chip, { backgroundColor: `${color}14`, borderColor: `${color}35` }]}>
-      <Text style={s.chipIcon}>{icon}</Text>
+      <Ionicons name={icon} size={14} color={color} style={{ marginBottom: 2 }} />
       <Text style={[s.chipValue, { color }]}>{Math.round(value)}</Text>
       <Text style={s.chipLabel}>{label}</Text>
     </View>
@@ -142,6 +153,7 @@ const s = StyleSheet.create({
   wrap: { padding: SPACING.lg, paddingBottom: 60 },
 
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: SPACING.lg, marginTop: SPACING.xs },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { color: C.text, fontSize: FONT.h2, fontWeight: "900" },
   dateBadge: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: RADIUS.pill, paddingHorizontal: 14, paddingVertical: 7 },
   dateText: { color: C.sub, fontSize: FONT.small, fontWeight: "800" },
@@ -168,7 +180,6 @@ const s = StyleSheet.create({
 
   macroRow: { flexDirection: "row", gap: 6, flexWrap: "wrap" },
   chip: { borderWidth: 1, borderRadius: RADIUS.sm, paddingHorizontal: 10, paddingVertical: 6, alignItems: "center", minWidth: 64 },
-  chipIcon: { fontSize: 14, marginBottom: 2 },
   chipValue: { fontSize: FONT.body, fontWeight: "900" },
   chipLabel: { color: C.faint, fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 1 },
 

@@ -28,6 +28,18 @@ public class DayLog
     public double Fat { get; set; }
     public double Calories { get; set; }
     public List<Meal> Meals { get; set; } = new();
+    // Water drunk today (ml) and calories burned through exercise.
+    public double WaterMl { get; set; }
+    public double Burned { get; set; }
+    public List<ExerciseEntry> Exercises { get; set; } = new();
+}
+
+public class ExerciseEntry
+{
+    public string Activity { get; set; } = "";
+    public int Minutes { get; set; }
+    public double Calories { get; set; }
+    public string Time { get; set; } = "";
 }
 
 public class User
@@ -53,6 +65,8 @@ public class User
     public Targets? Targets { get; set; }
     public bool ProfileComplete { get; set; }
     public Dictionary<string, DayLog> Days { get; set; } = new();
+    // Weight history, keyed by yyyy-MM-dd — powers the progress chart.
+    public Dictionary<string, double> WeightLog { get; set; } = new();
 
     // Notification preferences (HH:mm strings, empty = disabled)
     public NotificationPrefs Notifications { get; set; } = new();
@@ -77,6 +91,14 @@ public record AuthStartRequest(string Email);
 public record AuthVerifyRequest(string Email, string Code);
 public record RegisterRequest(string Email, string Name, string Password);
 public record LoginRequest(string Email, string Password);
+
+public record ExerciseAnalysisResult
+{
+    [JsonPropertyName("activity")] public string Activity { get; set; } = "Exercise";
+    [JsonPropertyName("minutes")] public int Minutes { get; set; }
+    [JsonPropertyName("calories_burned")] public double CaloriesBurned { get; set; }
+    [JsonPropertyName("coach_message")] public string CoachMessage { get; set; } = "";
+}
 
 public record FoodAnalysisResult
 {

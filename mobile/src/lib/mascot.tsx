@@ -7,6 +7,7 @@ const WOLVES = {
   logo: require("../../assets/wolf/wolf-logo.png"),
   eat: require("../../assets/wolf/wolf-eat.png"),
   flex: require("../../assets/wolf/wolf-flex.png"),
+  run: require("../../assets/wolf/wolf_run.png"),
 };
 
 export type WolfPose = keyof typeof WOLVES;

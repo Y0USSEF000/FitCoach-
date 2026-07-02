@@ -55,20 +55,22 @@ public class UserStore
     public static string Today() => DateTime.Now.ToString("yyyy-MM-dd");
     public static string NowTime() => DateTime.Now.ToString("HH:mm");
 
-    public static DayLog TodayLog(User u)
+    // The app sends its own local date/time (X-Client-Date / X-Client-Time headers)
+    // so days & meal times follow the USER's clock, not the server's (cloud = UTC).
+    public static DayLog TodayLog(User u, string? date = null)
     {
-        if (!u.Days.TryGetValue(Today(), out var day))
+        if (!u.Days.TryGetValue(date ?? Today(), out var day))
             day = new DayLog();
         return day;
     }
 
-    public void AddMeal(string email, Meal meal)
+    public void AddMeal(string email, Meal meal, string? date = null)
     {
         lock (_lock)
         {
             var data = Load();
             if (!data.TryGetValue(Key(email), out var u)) return;
-            var t = Today();
+            var t = date ?? Today();
             if (!u.Days.TryGetValue(t, out var day)) { day = new DayLog(); u.Days[t] = day; }
             day.Protein = Math.Round(day.Protein + meal.Protein, 1);
             day.Carbs = Math.Round(day.Carbs + meal.Carbs, 1);
@@ -79,13 +81,13 @@ public class UserStore
         }
     }
 
-    public Meal? RemoveLastMeal(string email)
+    public Meal? RemoveLastMeal(string email, string? date = null)
     {
         lock (_lock)
         {
             var data = Load();
             if (!data.TryGetValue(Key(email), out var u)) return null;
-            if (!u.Days.TryGetValue(Today(), out var day) || day.Meals.Count == 0) return null;
+            if (!u.Days.TryGetValue(date ?? Today(), out var day) || day.Meals.Count == 0) return null;
             var meal = day.Meals[^1];
             day.Meals.RemoveAt(day.Meals.Count - 1);
             day.Protein = Math.Max(Math.Round(day.Protein - meal.Protein, 1), 0);
@@ -94,6 +96,35 @@ public class UserStore
             day.Calories = Math.Max(Math.Round(day.Calories - meal.Calories, 1), 0);
             Save(data);
             return meal;
+        }
+    }
+
+    /// <summary>Add (or remove, if negative) water for the day. Returns the new total ml.</summary>
+    public double AddWater(string email, double ml, string? date = null)
+    {
+        lock (_lock)
+        {
+            var data = Load();
+            if (!data.TryGetValue(Key(email), out var u)) return 0;
+            var t = date ?? Today();
+            if (!u.Days.TryGetValue(t, out var day)) { day = new DayLog(); u.Days[t] = day; }
+            day.WaterMl = Math.Max(Math.Round(day.WaterMl + ml), 0);
+            Save(data);
+            return day.WaterMl;
+        }
+    }
+
+    public void AddExercise(string email, ExerciseEntry ex, string? date = null)
+    {
+        lock (_lock)
+        {
+            var data = Load();
+            if (!data.TryGetValue(Key(email), out var u)) return;
+            var t = date ?? Today();
+            if (!u.Days.TryGetValue(t, out var day)) { day = new DayLog(); u.Days[t] = day; }
+            day.Exercises.Add(ex);
+            day.Burned = Math.Round(day.Burned + ex.Calories, 1);
+            Save(data);
         }
     }
 }

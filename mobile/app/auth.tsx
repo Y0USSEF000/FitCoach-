@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useApp } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import { Screen, DuoButton, TopBar, SpeechBubble } from "@/lib/ui";
+import { Screen, DuoButton, TopBar, SpeechBubble, Entrance } from "@/lib/ui";
 import { C, RADIUS, SPACING, FONT } from "@/lib/theme";
 
 export default function Auth() {
@@ -32,22 +32,30 @@ export default function Auth() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <TopBar progress={0.33} onBack={() => router.back()} />
         <View style={s.body}>
-          <SpeechBubble pose="flex">{t(lang, "auth_email_sub")}</SpeechBubble>
-          <Text style={s.title}>{t(lang, "auth_email_title")}</Text>
-          <TextInput
-            style={s.input}
-            placeholder={t(lang, "email_ph")}
-            placeholderTextColor={C.faint}
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-            onSubmitEditing={submit}
-          />
+          <Entrance delay={0}>
+            <SpeechBubble pose="flex">{t(lang, "auth_email_sub")}</SpeechBubble>
+          </Entrance>
+          <Entrance delay={80}>
+            <Text style={s.title}>{t(lang, "auth_email_title")}</Text>
+          </Entrance>
+          <Entrance delay={160}>
+            <TextInput
+              style={s.input}
+              placeholder={t(lang, "email_ph")}
+              placeholderTextColor={C.faint}
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              onSubmitEditing={submit}
+            />
+          </Entrance>
           <View style={{ flex: 1 }} />
-          <DuoButton label={t(lang, "send_code")} icon="✉️" loading={busy} disabled={!email} onPress={submit} />
+          <Entrance delay={240} dy={12}>
+            <DuoButton label={t(lang, "send_code")} icon="mail" loading={busy} disabled={!email} onPress={submit} />
+          </Entrance>
         </View>
       </KeyboardAvoidingView>
     </Screen>

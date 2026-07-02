@@ -2,11 +2,38 @@ import { useEffect, useRef } from "react";
 import { View, Text, StyleSheet, Animated } from "react-native";
 import { useRouter } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useApp } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { Screen, DuoButton } from "@/lib/ui";
 import { Mascot } from "@/lib/mascot";
 import { C, SPACING, FONT } from "@/lib/theme";
+
+// Floating sparkle that drifts up and fades in a loop.
+function Sparkle({ x, y, size, delay }: { x: number; y: number; size: number; delay: number }) {
+  const anim = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.delay(delay),
+        Animated.timing(anim, { toValue: 1, duration: 1600, useNativeDriver: true }),
+        Animated.timing(anim, { toValue: 0, duration: 1600, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, []);
+  const opacity = anim.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, 1, 0] });
+  const translateY = anim.interpolate({ inputRange: [0, 1], outputRange: [8, -14] });
+  return (
+    <Animated.View style={{
+      position: "absolute", left: x, top: y,
+      opacity, transform: [{ translateY }],
+    }}>
+      <Ionicons name="sparkles" size={size} color="#fbbf24" />
+    </Animated.View>
+  );
+}
 
 export default function Welcome() {
   const router = useRouter();
@@ -51,6 +78,13 @@ export default function Welcome() {
           >
             <Mascot pose="hero" size={290} style={s.badgeImg} />
           </LinearGradient>
+
+          {/* Floating sparkles around the wolf */}
+          <Sparkle x={30} y={40} size={22} delay={0} />
+          <Sparkle x={290} y={70} size={16} delay={600} />
+          <Sparkle x={50} y={230} size={14} delay={1200} />
+          <Sparkle x={300} y={250} size={20} delay={300} />
+          <Sparkle x={170} y={-10} size={18} delay={900} />
 
           <Text style={s.brand}>
             Fit<Text style={{ color: C.primary }}>Wolf</Text>

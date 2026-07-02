@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useApp } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import { Screen, DuoButton, TopBar, SpeechBubble } from "@/lib/ui";
+import { Screen, DuoButton, TopBar, SpeechBubble, Entrance } from "@/lib/ui";
 import { C, RADIUS, SPACING, FONT } from "@/lib/theme";
 
 export default function Login() {
@@ -37,35 +37,43 @@ export default function Login() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <TopBar progress={0.5} onBack={() => router.back()} />
         <View style={s.body}>
-          <SpeechBubble pose="flex">Welcome back! Log in with your email and password.</SpeechBubble>
-          <Text style={s.title}>Log in</Text>
+          <Entrance delay={0}>
+            <SpeechBubble pose="flex">{t(lang, "login_welcome")}</SpeechBubble>
+          </Entrance>
+          <Entrance delay={80}>
+            <Text style={s.title}>{t(lang, "log_in")}</Text>
+          </Entrance>
 
-          <TextInput
-            style={s.input}
-            placeholder={t(lang, "email_ph")}
-            placeholderTextColor={C.faint}
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-          />
-          <TextInput
-            style={[s.input, { marginTop: SPACING.sm }]}
-            placeholder="Password"
-            placeholderTextColor={C.faint}
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-            autoCapitalize="none"
-            autoCorrect={false}
-            onSubmitEditing={submit}
-          />
+          <Entrance delay={160}>
+            <TextInput
+              style={s.input}
+              placeholder={t(lang, "email_ph")}
+              placeholderTextColor={C.faint}
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+            />
+            <TextInput
+              style={[s.input, { marginTop: SPACING.sm }]}
+              placeholder={t(lang, "password_ph")}
+              placeholderTextColor={C.faint}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry
+              autoCapitalize="none"
+              autoCorrect={false}
+              onSubmitEditing={submit}
+            />
+          </Entrance>
 
           <View style={{ flex: 1 }} />
-          <DuoButton label={busy ? "Logging in…" : "Log in"} loading={busy} disabled={!email || !password} onPress={submit} />
-          <DuoButton label="I don't have an account" color="white" onPress={() => router.replace("/auth")} />
+          <Entrance delay={240} dy={12}>
+            <DuoButton label={t(lang, "log_in")} loading={busy} disabled={!email || !password} onPress={submit} />
+            <DuoButton label={t(lang, "no_account")} color="white" onPress={() => router.replace("/auth")} />
+          </Entrance>
         </View>
       </KeyboardAvoidingView>
     </Screen>

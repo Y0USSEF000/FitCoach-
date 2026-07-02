@@ -288,6 +288,44 @@ public class GeminiService
         return new List<FoodAnalysisResult> { await SearchFoodByNameAsync(query, 0, lang) };
     }
 
+    // ─── Exercise → calories burned ─────────────────────
+    public async Task<ExerciseAnalysisResult> EstimateExerciseAsync(string text, User u, string lang)
+    {
+        var name = LangName(lang);
+        double weight = u.Weight > 0 ? u.Weight : 70;
+        var prompt =
+            $"You are an expert exercise physiologist using MET values (Compendium of Physical Activities). Respond ONLY in {name}.\n" +
+            $"The user ({u.Age}yo, {weight}kg, {u.Height}cm, {u.Gender}) did this activity: \"{text}\".\n" +
+            "Estimate the calories burned realistically using MET × weight(kg) × hours. If no duration is given, assume 30 minutes.\n" +
+            "'activity' = a short clean label with a fitting emoji. 'coach_message' = one short motivating sentence.\n" +
+            "Numbers must be plain numbers, no units. ALWAYS return ONE valid JSON object only, no markdown:\n" +
+            "{\"activity\":\"🏃 Running\",\"minutes\":30,\"calories_burned\":320,\"coach_message\":\"Great pace — that's a solid burn!\"}";
+
+        var raw = (await TextAsync(prompt)).Trim();
+        if (!string.IsNullOrEmpty(raw))
+        {
+            raw = ExtractJson(raw);
+            try
+            {
+                var r = JsonSerializer.Deserialize<ExerciseAnalysisResult>(raw);
+                if (r != null && r.CaloriesBurned > 0) return r;
+            }
+            catch (JsonException ex) { _log.LogWarning(ex, "Exercise JSON parse failed, raw: {Raw}", raw); }
+        }
+
+        // Offline fallback: moderate effort ≈ MET 5 → 5 × kg × hours.
+        var mins = 30;
+        var m = System.Text.RegularExpressions.Regex.Match(text, @"(\d{1,3})");
+        if (m.Success && int.TryParse(m.Groups[1].Value, out var parsed) && parsed is > 0 and <= 300) mins = parsed;
+        return new ExerciseAnalysisResult
+        {
+            Activity = "🏋️ " + (text.Length > 40 ? text[..40] : text),
+            Minutes = mins,
+            CaloriesBurned = Math.Round(5 * weight * (mins / 60.0)),
+            CoachMessage = "",
+        };
+    }
+
     private static string ExtractJsonArray(string raw)
     {
         if (raw.Contains("```"))

@@ -1,10 +1,21 @@
 import { useState } from "react";
 import { View, Text, TextInput, StyleSheet, Alert, ScrollView, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from "react-native";
 import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { useApp } from "@/lib/store";
 import { api } from "@/lib/api";
-import { Screen, DuoButton, TopBar } from "@/lib/ui";
-import { C, RADIUS, SPACING, FONT } from "@/lib/theme";
+import { Screen, DuoButton, TopBar, Entrance } from "@/lib/ui";
+import { C, RADIUS, SPACING, FONT, macroColors } from "@/lib/theme";
+
+// Inline macro value with its icon (protein / carbs / fat).
+function MacroInline({ icon, value, color }: { icon: any; value: number; color: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+      <Ionicons name={icon} size={12} color={color} />
+      <Text style={{ color: C.sub, fontSize: FONT.small, fontWeight: "600" }}>{value}g</Text>
+    </View>
+  );
+}
 
 export default function SearchFood() {
   const router = useRouter();
@@ -46,9 +57,15 @@ export default function SearchFood() {
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
         <TopBar progress={1} onBack={() => router.back()} />
         <View style={s.body}>
-          <Text style={s.title}>🔍 Search food</Text>
-          <Text style={s.sub}>Search a food, then tap the exact one you ate.</Text>
+          <Entrance delay={0}>
+            <View style={s.titleRow}>
+              <Ionicons name="search" size={26} color={C.primary} />
+              <Text style={s.title}>Search food</Text>
+            </View>
+            <Text style={s.sub}>Search a food, then tap the exact one you ate.</Text>
+          </Entrance>
 
+          <Entrance delay={80}>
           <View style={s.searchRow}>
             <TextInput
               style={s.input}
@@ -60,8 +77,9 @@ export default function SearchFood() {
               returnKeyType="search"
               onSubmitEditing={search}
             />
-            <DuoButton label="" icon="🔍" loading={busy} disabled={!query} onPress={search} style={s.searchBtn} />
+            <DuoButton label="" icon="search" loading={busy} disabled={!query} onPress={search} style={s.searchBtn} />
           </View>
+          </Entrance>
 
           <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
             {busy && <ActivityIndicator color={C.primary} size="large" style={{ marginTop: SPACING.xl }} />}
@@ -71,18 +89,25 @@ export default function SearchFood() {
             )}
 
             {options?.map((o, i) => (
-              <Pressable key={i} onPress={() => pick(o, i)} disabled={logging != null}
-                style={[s.opt, logging === i && { borderColor: C.green, opacity: 0.7 }]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.optName}>{o.food_name}</Text>
-                  <Text style={s.optMacros}>~{o.estimated_grams}g  ·  🥩 {o.protein}g  🍚 {o.carbs}g  🥑 {o.fat}g</Text>
-                </View>
-                <View style={s.optCalBox}>
-                  {logging === i
-                    ? <ActivityIndicator color={C.green} />
-                    : <><Text style={s.optCal}>{Math.round(o.calories)}</Text><Text style={s.optKcal}>kcal</Text></>}
-                </View>
-              </Pressable>
+              <Entrance key={i} delay={i * 60} dy={16}>
+                <Pressable onPress={() => pick(o, i)} disabled={logging != null}
+                  style={[s.opt, logging === i && { borderColor: C.green, opacity: 0.7 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={s.optName}>{o.food_name}</Text>
+                    <View style={s.optMacroRow}>
+                      <Text style={s.optMacros}>~{o.estimated_grams}g</Text>
+                      <MacroInline icon="fish" value={o.protein} color={macroColors.protein} />
+                      <MacroInline icon="nutrition" value={o.carbs} color={macroColors.carbs} />
+                      <MacroInline icon="egg" value={o.fat} color={macroColors.fat} />
+                    </View>
+                  </View>
+                  <View style={s.optCalBox}>
+                    {logging === i
+                      ? <ActivityIndicator color={C.green} />
+                      : <><Text style={s.optCal}>{Math.round(o.calories)}</Text><Text style={s.optKcal}>kcal</Text></>}
+                  </View>
+                </Pressable>
+              </Entrance>
             ))}
           </ScrollView>
         </View>
@@ -93,8 +118,10 @@ export default function SearchFood() {
 
 const s = StyleSheet.create({
   body: { flex: 1, paddingHorizontal: SPACING.lg, paddingTop: SPACING.sm },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
   title: { color: C.text, fontSize: FONT.h1, fontWeight: "900", letterSpacing: -0.5 },
   sub: { color: C.sub, fontSize: FONT.body, fontWeight: "600", marginTop: 6, marginBottom: SPACING.md },
+  optMacroRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 4 },
   searchRow: { flexDirection: "row", alignItems: "center", gap: SPACING.sm },
   input: {
     flex: 1, backgroundColor: C.bgSoft, color: C.text, borderRadius: RADIUS.md, padding: 16,
@@ -108,7 +135,7 @@ const s = StyleSheet.create({
     padding: SPACING.md, marginTop: SPACING.sm,
   },
   optName: { color: C.text, fontSize: FONT.body, fontWeight: "800" },
-  optMacros: { color: C.sub, fontSize: FONT.small, fontWeight: "600", marginTop: 4 },
+  optMacros: { color: C.sub, fontSize: FONT.small, fontWeight: "600" },
   optCalBox: { alignItems: "center", minWidth: 56, marginLeft: SPACING.sm },
   optCal: { color: C.primary, fontSize: FONT.h3, fontWeight: "900" },
   optKcal: { color: C.faint, fontSize: FONT.tiny, fontWeight: "700" },
