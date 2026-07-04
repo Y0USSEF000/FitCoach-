@@ -3,6 +3,38 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 
 const API_URL = (Constants.expoConfig?.extra as any)?.apiUrl ?? "http://10.0.2.2:5000";
 
+// ─── Server discovery ───────────────────────────────────
+// The server's address can change (free hosts rotate URLs). Instead of baking
+// it into the APK forever, the app reads the CURRENT address from a tiny file
+// on GitHub at startup and caches it. Moving servers = edit one file on
+// GitHub; every installed app heals itself. Falls back to the built-in URL.
+const SERVER_CONFIG_URL = "https://raw.githubusercontent.com/Y0USSEF000/FitCoach-/main/server.json";
+
+let apiBase = API_URL;
+let discovered = false;
+
+async function discoverServer() {
+  if (discovered) return;
+  discovered = true;
+  try {
+    const cached = await AsyncStorage.getItem("apiBase");
+    if (cached) apiBase = cached;
+  } catch {}
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    const res = await fetch(`${SERVER_CONFIG_URL}?t=${Date.now()}`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const cfg = await res.json();
+      if (typeof cfg?.apiUrl === "string" && cfg.apiUrl.startsWith("http")) {
+        apiBase = cfg.apiUrl.replace(/\/+$/, "");
+        await AsyncStorage.setItem("apiBase", apiBase);
+      }
+    }
+  } catch {}
+}
+
 // ─── Auth token ─────────────────────────────────────────
 let cachedToken: string | null = null;
 
@@ -32,6 +64,7 @@ function clientClock(): Record<string, string> {
 }
 
 async function req(path: string, init: RequestInit = {}, timeoutMs = 30000) {
+  await discoverServer();
   const headers: Record<string, string> = { ...clientClock(), ...(init.headers as Record<string, string>) };
   const token = await getToken();
   if (token) headers["X-Auth-Token"] = token;
@@ -42,7 +75,7 @@ async function req(path: string, init: RequestInit = {}, timeoutMs = 30000) {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      return await fetch(`${API_URL}${path}`, { ...init, headers, signal: ctrl.signal });
+      return await fetch(`${apiBase}${path}`, { ...init, headers, signal: ctrl.signal });
     } finally { clearTimeout(timer); }
   };
 
@@ -57,6 +90,9 @@ async function req(path: string, init: RequestInit = {}, timeoutMs = 30000) {
     }
     return res;
   } catch (err) {
+    // Server unreachable — maybe its address changed. Re-check the GitHub
+    // config on the next request so the app can heal itself.
+    discovered = false;
     if (method !== "GET") throw err;
     await new Promise((r) => setTimeout(r, 1500));
     return await doFetch();

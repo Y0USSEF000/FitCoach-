@@ -106,7 +106,7 @@ export default function Support() {
               Totally optional — never required. If FitWolf helps you and you'd like to
               chip in for the servers, a small tip means a lot.
             </Text>
-            <DuoButton label="Send $5  (≈ 50 DH)" color="green" onPress={donate} />
+            <DuoButton label="Send $2.5  (≈ 25 DH)" color="green" onPress={donate} />
           </Card>
         </Entrance>
       </ScrollView>
