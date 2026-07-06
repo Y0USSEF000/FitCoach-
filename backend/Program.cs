@@ -52,16 +52,19 @@ object LogFood(UserStore store, User u, FitWolf.Api.Models.FoodAnalysisResult r,
 // ═══════════════════ AUTH ═══════════════════
 
 // 1) Enter email → send a 6-digit code. Tells the app whether the account exists.
-app.MapPost("/api/auth/start", async (AuthStartRequest req, UserStore store, AuthService auth, EmailService email) =>
+app.MapPost("/api/auth/start", async (AuthStartRequest req, UserStore store, AuthService auth, EmailService email, IWebHostEnvironment env) =>
 {
     if (!AuthService.IsValidEmail(req.Email)) return Results.BadRequest(new { error = "invalid_email" });
     var existing = store.Get(req.Email);
     bool exists = existing != null && !string.IsNullOrEmpty(existing.PasswordHash);
     var code = auth.IssueCode(req.Email);
     var sent = await email.SendCodeAsync(req.Email, code);
-    // Show the code in-app if SMTP isn't configured OR the send failed
-    // (e.g. Brevo account not yet activated) — so login still works.
-    return Results.Ok(new { exists, devCode = sent ? null : code });
+    // SECURITY: the code may only be revealed in-app during local development.
+    // In production, if the email fails to send, report it instead of leaking
+    // the code (which would let anyone verify a mailbox they don't own).
+    if (sent) return Results.Ok(new { exists, devCode = (string?)null });
+    if (env.IsDevelopment()) return Results.Ok(new { exists, devCode = code });
+    return Results.Json(new { error = "email_send_failed" }, statusCode: 503);
 });
 
 // 2) Verify the code. If the account is registered → log in (return token).

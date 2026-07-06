@@ -18,6 +18,7 @@
                          },
                  "android":  {
                                  "package":  "com.fitwolf.coach",
+                                 "versionCode":  2,
                                  "adaptiveIcon":  {
                                                       "foregroundImage":  "./assets/wolf/wolf-logo.png",
                                                       "backgroundColor":  "#0c0818"
@@ -34,7 +35,7 @@
                                  [
                                      "expo-notifications",
                                      {
-                                         "icon":  "./assets/wolf/wolf-logo.png",
+                                         "icon":  "./assets/wolf/notification-icon.png",
                                          "color":  "#a855f7"
                                      }
                                  ],

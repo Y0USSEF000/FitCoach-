@@ -37,7 +37,11 @@ export default function Verify() {
 
   const resend = async () => {
     try { const r = await api.authStart(email); setDevCode(r.devCode ?? ""); Alert.alert("✅", t(lang, "send_code")); }
-    catch { Alert.alert("⚠️", "Network error"); }
+    catch (err: any) {
+      Alert.alert("⚠️", err?.message === "email_send_failed"
+        ? "We couldn't send the verification email right now. Please try again in a few minutes."
+        : "Network error");
+    }
   };
 
   return (
