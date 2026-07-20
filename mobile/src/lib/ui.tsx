@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, Pressable, ActivityIndicator,
-  Animated, ViewStyle, TextStyle,
+  Animated, Easing, ViewStyle, TextStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, Stop } from "react-native-svg";
@@ -46,7 +46,7 @@ export function GradientBanner({
 }: { children: React.ReactNode; style?: ViewStyle; colors?: [string, string, ...string[]] }) {
   return (
     <LinearGradient
-      colors={colors ?? ["#7c3aed", "#a855f7", "#6d28d9"]}
+      colors={colors ?? ["#2F6BFF", "#4A7DFF", "#1E4FD8"]}
       start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
       style={[s.banner, shadow(2), style]}
     >
@@ -110,10 +110,10 @@ export function DuoButton({
 }) {
   const press = useRef(new Animated.Value(0)).current;
   const map = {
-    primary: { top: ["#a855f7", "#7c3aed"] as [string, string], bottom: "#5b21b6", fg: "#fff", glowC: C.primary },
+    primary: { top: ["#4A7DFF", "#2F6BFF"] as [string, string], bottom: "#173FA8", fg: "#fff", glowC: C.primary },
     green:   { top: ["#22d3a5", "#059669"] as [string, string], bottom: "#065f46", fg: "#fff", glowC: C.green },
     red:     { top: ["#f43f5e", "#be123c"] as [string, string], bottom: "#9f1239", fg: "#fff", glowC: C.red },
-    white:   { top: ["#2a1f48", "#1e1535"] as [string, string], bottom: "#0f0a1e", fg: C.primary, glowC: "transparent" },
+    white:   { top: ["#FFFFFF", "#F2F6FC"] as [string, string], bottom: "#C9D6EA", fg: C.primary, glowC: "transparent" },
   }[color];
 
   const depth = 4;
@@ -176,7 +176,7 @@ export function LogButton({
       <Animated.View style={[s.logGlow, { opacity: glow1 }]} />
       <Pressable onPress={onPress} disabled={loading}>
         <LinearGradient
-          colors={["#c084fc", "#a855f7", "#7c3aed"]}
+          colors={["#7FA8FF", "#4A7DFF", "#2F6BFF"]}
           start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
           style={s.logBtn}
         >
@@ -259,22 +259,37 @@ export function TopBar({ progress, onBack, hearts }: { progress: number; onBack?
 }
 
 // ─── Animated circular ring (SVG) ────────────────────────────
+// The fill sweeps with an ease-out curve and, when `countValue` is given,
+// the big center number counts along with it (FoodPilot-style).
 export function Ring({
-  size = 200, stroke = 20, progress, color, value, label, sub,
-}: { size?: number; stroke?: number; progress: number; color: string; value?: string; label?: string; sub?: string }) {
+  size = 200, stroke = 20, progress, color, value, label, sub, countValue,
+}: {
+  size?: number; stroke?: number; progress: number; color: string;
+  value?: string; label?: string; sub?: string; countValue?: number;
+}) {
   const [disp, setDisp] = useState(0);
+  const [count, setCount] = useState(0);
+  const prev = useRef({ pct: 0, num: 0 });
 
   useEffect(() => {
-    let frame = 0;
-    const target = Math.max(0, Math.min(progress, 1));
-    const steps = 50;
-    const id = setInterval(() => {
-      frame++;
-      setDisp(target * (frame / steps));
-      if (frame >= steps) clearInterval(id);
-    }, 18);
-    return () => clearInterval(id);
-  }, [progress]);
+    const fromPct = prev.current.pct;
+    const fromNum = prev.current.num;
+    const toPct = Math.max(0, Math.min(progress, 1));
+    const toNum = countValue ?? 0;
+    const a = new Animated.Value(0);
+    const id = a.addListener(({ value: k }) => {
+      setDisp(fromPct + (toPct - fromPct) * k);
+      setCount(Math.round(fromNum + (toNum - fromNum) * k));
+    });
+    Animated.timing(a, {
+      toValue: 1, duration: 1100,
+      easing: Easing.out(Easing.cubic), useNativeDriver: false,
+    }).start();
+    return () => {
+      a.removeListener(id);
+      prev.current = { pct: toPct, num: toNum };
+    };
+  }, [progress, countValue]);
 
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
@@ -299,7 +314,9 @@ export function Ring({
         />
       </Svg>
       <View style={s.ringCenter}>
-        {value != null && <Text style={s.ringValue}>{value}</Text>}
+        {(countValue != null || value != null) && (
+          <Text style={s.ringValue}>{countValue != null ? String(count) : value}</Text>
+        )}
         {label != null && <Text style={s.ringLabel}>{label}</Text>}
         {sub != null && <Text style={s.ringSub}>{sub}</Text>}
       </View>
@@ -315,7 +332,10 @@ export function MacroBar({
   const animated = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    Animated.timing(animated, { toValue: pct, duration: 800, useNativeDriver: false }).start();
+    Animated.timing(animated, {
+      toValue: pct, duration: 900,
+      easing: Easing.out(Easing.exp), useNativeDriver: false,
+    }).start();
   }, [pct]);
 
   const widthPct = animated.interpolate({ inputRange: [0, 1], outputRange: ["0%", "100%"] });
@@ -342,13 +362,21 @@ export function MacroBar({
 }
 
 // ─── Stat bubble ─────────────────────────────────────────────
+// The value does a small bounce whenever it changes (e.g. after logging food).
 export function Stat({
   icon, value, label, color = C.text,
 }: { icon: IconName; value: string; label: string; color?: string }) {
+  const pop = useRef(new Animated.Value(1)).current;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    pop.setValue(1.3);
+    Animated.spring(pop, { toValue: 1, friction: 4, tension: 180, useNativeDriver: true }).start();
+  }, [value]);
   return (
     <View style={s.stat}>
       <Ionicons name={icon} size={22} color={color} style={{ marginBottom: 6 }} />
-      <Text style={[s.statValue, { color }]}>{value}</Text>
+      <Animated.Text style={[s.statValue, { color, transform: [{ scale: pop }] }]}>{value}</Animated.Text>
       <Text style={s.statLabel}>{label}</Text>
     </View>
   );

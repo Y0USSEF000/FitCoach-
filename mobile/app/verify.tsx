@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { View, Text, TextInput, StyleSheet, Alert, Pressable, KeyboardAvoidingView, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useApp } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { api } from "@/lib/api";
+import { notifyCode } from "@/lib/notifications";
 import { Screen, DuoButton, TopBar, SpeechBubble, Entrance } from "@/lib/ui";
 import { C, RADIUS, SPACING, FONT } from "@/lib/theme";
 
@@ -15,7 +16,15 @@ export default function Verify() {
   const email = String(params.email ?? "");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
-  const [devCode, setDevCode] = useState(String(params.devCode ?? ""));
+
+  // The code arrives like an SMS: as a phone notification. In Expo Go
+  // (where notifications don't exist) we pre-fill the input instead.
+  const deliver = async (c: string) => {
+    if (!c) return;
+    const shown = await notifyCode(lang, c);
+    if (!shown) setCode(c);
+  };
+  useEffect(() => { deliver(String(params.devCode ?? "")); }, []);
 
   const submit = async () => {
     if (code.trim().length !== 6) { Alert.alert("🐺", t(lang, "err_code")); return; }
@@ -36,11 +45,12 @@ export default function Verify() {
   };
 
   const resend = async () => {
-    try { const r = await api.authStart(email); setDevCode(r.devCode ?? ""); Alert.alert("✅", t(lang, "send_code")); }
-    catch (err: any) {
-      Alert.alert("⚠️", err?.message === "email_send_failed"
-        ? "We couldn't send the verification email right now. Please try again in a few minutes."
-        : "Network error");
+    try {
+      const r = await api.authStart(email);
+      await deliver(r.devCode ?? "");
+      Alert.alert("✅", t(lang, "send_code"));
+    } catch {
+      Alert.alert("⚠️", "Network error");
     }
   };
 
@@ -68,12 +78,6 @@ export default function Verify() {
               autoFocus
               onSubmitEditing={submit}
             />
-
-            {devCode ? (
-              <Pressable onPress={() => setCode(devCode)}>
-                <Text style={s.devHint}>{t(lang, "dev_code")}: <Text style={{ color: C.primary, fontWeight: "900" }}>{devCode}</Text>  (tap to fill)</Text>
-              </Pressable>
-            ) : null}
 
             <Pressable onPress={resend} style={s.resendRow}>
               <Ionicons name="refresh" size={16} color={C.sub} />

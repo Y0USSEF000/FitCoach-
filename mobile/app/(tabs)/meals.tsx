@@ -102,7 +102,7 @@ export default function Meals() {
             {/* Daily total card */}
             <Entrance delay={meals.length * 60 + 60}>
               <LinearGradient
-                colors={["#16102a", "#1e1535"]}
+                colors={["#0E1B33", "#16264D"]}
                 style={[s.totalCard, shadow(2)]}
               >
                 <View style={s.totalRow}>
@@ -150,7 +150,7 @@ function TotalMacro({ value, label, color }: { value: number; label: string; col
 }
 
 const s = StyleSheet.create({
-  wrap: { padding: SPACING.lg, paddingBottom: 60 },
+  wrap: { padding: SPACING.lg, paddingBottom: 120 },
 
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: SPACING.lg, marginTop: SPACING.xs },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -185,10 +185,10 @@ const s = StyleSheet.create({
 
   totalCard: { borderRadius: RADIUS.lg, padding: SPACING.xl, marginBottom: SPACING.lg, borderWidth: 1, borderColor: C.borderStrong },
   totalRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: SPACING.lg },
-  totalLabel: { color: C.sub, fontSize: FONT.tiny, fontWeight: "900", letterSpacing: 2, textTransform: "uppercase" },
+  totalLabel: { color: "#B9C6E4", fontSize: FONT.tiny, fontWeight: "900", letterSpacing: 2, textTransform: "uppercase" },
   totalCalBadge: { flexDirection: "row", alignItems: "baseline", gap: 4 },
-  totalCal: { color: C.text, fontSize: 36, fontWeight: "900", letterSpacing: -1 },
-  totalCalUnit: { color: C.sub, fontSize: FONT.small, fontWeight: "800" },
+  totalCal: { color: "#FFFFFF", fontSize: 36, fontWeight: "900", letterSpacing: -1 },
+  totalCalUnit: { color: "#B9C6E4", fontSize: FONT.small, fontWeight: "800" },
   totalMacros: { flexDirection: "row", justifyContent: "space-around" },
   totalMacroItem: { alignItems: "center" },
   totalMacroValue: { fontSize: FONT.h3, fontWeight: "900" },

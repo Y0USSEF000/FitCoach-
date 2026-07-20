@@ -27,7 +27,7 @@ const AMOUNTS = [
 // The sheet is ours (amounts + design). The actual card inputs live on the
 // payment provider's encrypted page (opened in-app) — Google Play forbids
 // apps from collecting card numbers themselves, and this keeps us out of
-// PCI scope: FitWolf never sees or stores card data.
+// PCI scope: MacroWolf never sees or stores card data.
 const SHEET_H = 440;
 
 function PaySheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -67,7 +67,7 @@ function PaySheet({ visible, onClose }: { visible: boolean; onClose: () => void 
       setPaying(false);
       if (res === "ok") {
         close();
-        Alert.alert("Thank you! 🐺", "Your support keeps FitWolf running. You're amazing.");
+        Alert.alert("Thank you! 🐺", "Your support keeps MacroWolf running. You're amazing.");
         return;
       }
       if (res === "cancelled") return; // user backed out — keep sheet open
@@ -98,7 +98,7 @@ function PaySheet({ visible, onClose }: { visible: boolean; onClose: () => void 
 
         <View style={s.sheetTitleRow}>
           <Ionicons name="heart" size={20} color={C.primary} />
-          <Text style={s.sheetTitle}>Support FitWolf</Text>
+          <Text style={s.sheetTitle}>Support MacroWolf</Text>
         </View>
         <Text style={s.sheetSub}>Choose an amount — every tip keeps the servers running.</Text>
 
@@ -122,7 +122,7 @@ function PaySheet({ visible, onClose }: { visible: boolean; onClose: () => void 
           <Ionicons name="lock-closed" size={14} color={C.green} />
           <Text style={s.secureText}>
             Card details are entered on a secure encrypted payment page.
-            FitWolf never sees or stores your card.
+            MacroWolf never sees or stores your card.
           </Text>
         </View>
 
@@ -156,7 +156,7 @@ export default function Support() {
   const invite = async () => {
     try {
       await Share.share({
-        message: "I'm using FitWolf — snap a photo of your food and it tracks your calories with AI. Join me!",
+        message: "I'm using MacroWolf — snap a photo of your food and it tracks your calories with AI. Join me!",
       });
     } catch {}
   };
@@ -179,7 +179,7 @@ export default function Support() {
                 <Text style={s.founderBadge}>FOUNDER</Text>
               </View>
               <Text style={s.founderText}>
-                FitWolf is <Text style={{ color: C.primary, fontWeight: "900" }}>free forever</Text> for you.
+                MacroWolf is <Text style={{ color: C.primary, fontWeight: "900" }}>free forever</Text> for you.
                 Thank you for being an early member.
               </Text>
             </Card>
@@ -190,10 +190,10 @@ export default function Support() {
           <Card>
             <View style={s.hRow}>
               <Ionicons name="gift-outline" size={20} color={C.green} />
-              <Text style={s.h}>FitWolf is free right now</Text>
+              <Text style={s.h}>MacroWolf is free right now</Text>
             </View>
             <Text style={s.p}>
-              We built FitWolf to help you eat better and reach your goals — AI food tracking,
+              We built MacroWolf to help you eat better and reach your goals — AI food tracking,
               a barcode scanner, and a personal plan. Right now it's completely free to use.
             </Text>
           </Card>
@@ -206,11 +206,11 @@ export default function Support() {
               <Text style={s.h}>A little kindness</Text>
             </View>
             <Text style={s.p}>
-              Running the app (servers and AI) costs a little every month. If FitWolf helps you,
+              Running the app (servers and AI) costs a little every month. If MacroWolf helps you,
               sharing it with a friend means the world to us — it's the biggest support you can give,
               and it's free.
             </Text>
-            <DuoButton label="Share FitWolf" onPress={invite} />
+            <DuoButton label="Share MacroWolf" onPress={invite} />
           </Card>
         </Entrance>
 
@@ -221,7 +221,7 @@ export default function Support() {
               <Text style={s.h}>Buy us a coffee</Text>
             </View>
             <Text style={s.p}>
-              Totally optional — never required. If FitWolf helps you and you'd like to
+              Totally optional — never required. If MacroWolf helps you and you'd like to
               chip in for the servers, a small tip means a lot.
             </Text>
             <DuoButton label="Send a tip" icon="heart" color="green" onPress={() => setSheet(true)} />
@@ -235,7 +235,7 @@ export default function Support() {
 }
 
 const s = StyleSheet.create({
-  wrap: { padding: SPACING.lg, paddingBottom: 60 },
+  wrap: { padding: SPACING.lg, paddingBottom: 120 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: SPACING.lg, marginTop: SPACING.xs },
   title: { color: C.text, fontSize: FONT.h2, fontWeight: "900" },
   founderCard: { marginBottom: SPACING.lg },

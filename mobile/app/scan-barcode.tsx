@@ -65,7 +65,7 @@ export default function ScanBarcode() {
         <Ionicons name="camera" size={26} color={C.text} />
         <Text style={s.permTitle}>Camera access</Text>
       </View>
-      <Text style={s.permSub}>FitWolf needs the camera to scan product barcodes.</Text>
+      <Text style={s.permSub}>MacroWolf needs the camera to scan product barcodes.</Text>
       <DuoButton label="Allow camera" icon="camera" onPress={requestPermission} style={{ width: 240 }} />
       <Pressable onPress={() => router.back()}><Text style={s.cancel}>Cancel</Text></Pressable>
     </View>

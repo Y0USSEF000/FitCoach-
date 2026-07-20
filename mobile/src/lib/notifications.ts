@@ -84,6 +84,26 @@ export async function rescheduleAll(lang: Lang, prefs: NotificationPrefs) {
   }
 }
 
+/**
+ * Show the sign-in verification code as an instant notification (like an SMS
+ * code). Returns false when notifications aren't available (Expo Go or no
+ * permission) so the caller can fall back to filling the input directly.
+ */
+export async function notifyCode(lang: Lang, code: string): Promise<boolean> {
+  if (!Notifications) return false;
+  const ok = await requestPermissions();
+  if (!ok) return false;
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: "MacroWolf 🐺",
+      body: `${t(lang, "dev_code")}: ${code}`,
+      data: { kind: "verify_code" },
+    },
+    trigger: null,
+  });
+  return true;
+}
+
 /** Fire an immediate "did you eat today?" nudge if nothing logged. */
 export async function nudgeIfNotEaten(lang: Lang, mealsToday: number) {
   if (!Notifications) return;

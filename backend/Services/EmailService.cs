@@ -1,29 +1,39 @@
 using System.Net;
 using System.Net.Mail;
 using System.Net.Mime;
+using System.Text;
+using System.Text.Json;
 
 namespace FitWolf.Api.Services;
 
 /// <summary>
 /// Sends a simple, text-first verification email. Kept deliberately light
-/// (no embedded images, a real plain-text part, a Reply-To header) so spam
-/// filters are more likely to place it in the inbox. Configure SMTP in
-/// appsettings.json under "Smtp"; if not configured the code is only logged.
+/// (no embedded images in the code, a real plain-text part, a Reply-To header)
+/// so spam filters are more likely to place it in the inbox. Prefers the Brevo
+/// HTTPS API (cloud hosts often block SMTP ports); falls back to SMTP.
 /// </summary>
 public class EmailService
 {
     private readonly IConfiguration _cfg;
     private readonly ILogger<EmailService> _log;
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
 
     public EmailService(IConfiguration cfg, ILogger<EmailService> log) { _cfg = cfg; _log = log; }
 
-    public bool IsConfigured =>
-        !string.IsNullOrWhiteSpace(_cfg["Smtp:Host"]) && !string.IsNullOrWhiteSpace(_cfg["Smtp:User"]);
+    public bool BrevoConfigured => !string.IsNullOrWhiteSpace(_cfg["Brevo:ApiKey"]);
+
+    public bool IsConfigured => BrevoConfigured ||
+        (!string.IsNullOrWhiteSpace(_cfg["Smtp:Host"]) && !string.IsNullOrWhiteSpace(_cfg["Smtp:User"]));
 
     public async Task<bool> SendCodeAsync(string toEmail, string code)
     {
-        _log.LogInformation("==================== FitWolf code for {Email}: {Code} ====================", toEmail, code);
+        _log.LogInformation("==================== MacroWolf code for {Email}: {Code} ====================", toEmail, code);
         if (!IsConfigured) return false;
+
+        // Prefer the Brevo HTTPS API: cloud hosts (like HF Spaces) often block
+        // outbound SMTP ports, and a transactional API also lands in the inbox
+        // more reliably than raw SMTP from a datacenter IP.
+        if (BrevoConfigured && await SendViaBrevoAsync(toEmail, code)) return true;
 
         try
         {
@@ -32,18 +42,18 @@ public class EmailService
             var user = _cfg["Smtp:User"]!;
             var pass = _cfg["Smtp:Pass"] ?? "";
             var from = _cfg["Smtp:From"] ?? user;
-            var fromName = _cfg["Smtp:FromName"] ?? "FitWolf";
+            var fromName = _cfg["Smtp:FromName"] ?? "MacroWolf";
 
             using var msg = new MailMessage(new MailAddress(from, fromName), new MailAddress(toEmail))
             {
-                Subject = $"Your FitWolf code is {code}",
+                Subject = $"Your MacroWolf code is {code}",
             };
             // A real Reply-To makes the sender look legitimate to spam filters.
             msg.ReplyToList.Add(new MailAddress(from, fromName));
 
             // Plain-text part first — text-first emails are trusted more than image-heavy ones.
             msg.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
-                $"FitWolf\n\nYour verification code is: {code}\n\n" +
+                $"MacroWolf\n\nYour verification code is: {code}\n\n" +
                 "Enter it in the app to sign in. The code expires in 10 minutes.\n" +
                 "If you didn't request this, you can ignore this email.",
                 null, MediaTypeNames.Text.Plain));
@@ -57,13 +67,54 @@ public class EmailService
                 EnableSsl = true,
                 Credentials = new NetworkCredential(user, pass),
             };
-            await client.SendMailAsync(msg);
+            // Hard 12s cap: SmtpClient.Timeout is ignored by SendMailAsync, and a
+            // blocked SMTP port would otherwise hang past the app's 30s timeout.
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+            await client.SendMailAsync(msg, cts.Token);
             _log.LogInformation("Verification email sent to {Email}", toEmail);
             return true;
         }
         catch (Exception e)
         {
-            _log.LogError(e, "Failed to send email to {Email}", toEmail);
+            _log.LogError(e, "Failed to send email to {Email} via SMTP", toEmail);
+            return false;
+        }
+    }
+
+    // Brevo transactional email over HTTPS (https://api.brevo.com).
+    // Configure with the "Brevo__ApiKey" secret. Sender must be verified in Brevo.
+    private async Task<bool> SendViaBrevoAsync(string toEmail, string code)
+    {
+        try
+        {
+            var from = _cfg["Brevo:From"] ?? _cfg["Smtp:From"] ?? "fitwolf01@gmail.com";
+            var fromName = _cfg["Brevo:FromName"] ?? _cfg["Smtp:FromName"] ?? "MacroWolf";
+            var payload = new
+            {
+                sender = new { name = fromName, email = from },
+                to = new[] { new { email = toEmail } },
+                subject = $"Your MacroWolf code is {code}",
+                textContent = $"MacroWolf\n\nYour verification code is: {code}\n\n" +
+                              "Enter it in the app to sign in. The code expires in 10 minutes.\n" +
+                              "If you didn't request this, you can ignore this email.",
+                htmlContent = BuildHtml(code),
+                replyTo = new { email = from, name = fromName },
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email");
+            req.Headers.Add("api-key", _cfg["Brevo:ApiKey"]);
+            req.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            var resp = await _http.SendAsync(req);
+            if (resp.IsSuccessStatusCode)
+            {
+                _log.LogInformation("Verification email sent to {Email} via Brevo", toEmail);
+                return true;
+            }
+            _log.LogError("Brevo send failed ({Status}): {Body}", resp.StatusCode, await resp.Content.ReadAsStringAsync());
+            return false;
+        }
+        catch (Exception e)
+        {
+            _log.LogError(e, "Brevo send crashed for {Email}", toEmail);
             return false;
         }
     }
@@ -88,10 +139,10 @@ public class EmailService
 
         <!-- Header band -->
         <tr><td align=""center"" style=""background:#7c3aed;padding:28px 24px 22px;"">
-          <img src=""{LogoUrl}"" width=""80"" height=""80"" alt=""FitWolf""
+          <img src=""{LogoUrl}"" width=""80"" height=""80"" alt=""MacroWolf""
                style=""display:block;border-radius:50%;border:3px solid #ffffff66;background:#ffffff22;"" />
-          <div style=""color:#ffffff;font-size:24px;font-weight:800;letter-spacing:-0.5px;margin-top:12px;"">FitWolf</div>
-          <div style=""color:#ede9ff;font-size:11px;font-weight:700;letter-spacing:2px;margin-top:3px;"">TRAIN · FOCUS · TRANSFORM</div>
+          <div style=""color:#ffffff;font-size:24px;font-weight:800;letter-spacing:-0.5px;margin-top:12px;"">MacroWolf</div>
+          <div style=""color:#ede9ff;font-size:11px;font-weight:700;letter-spacing:2px;margin-top:3px;"">TRACK · FOCUS · TRANSFORM</div>
         </td></tr>
 
         <!-- Title -->
@@ -113,7 +164,7 @@ public class EmailService
 
         <!-- Mascot -->
         <tr><td align=""center"" style=""padding:16px 24px 4px;"">
-          <img src=""{MascotUrl}"" width=""150"" alt=""FitWolf mascot"" style=""display:block;margin:0 auto;"" />
+          <img src=""{MascotUrl}"" width=""150"" alt=""MacroWolf mascot"" style=""display:block;margin:0 auto;"" />
           <div style=""color:#7c3aed;font-size:15px;font-weight:800;margin-top:6px;"">Let's crush your goals! 💪</div>
         </td></tr>
 
@@ -121,7 +172,7 @@ public class EmailService
         <tr><td align=""center"" style=""padding:20px 32px 26px;border-top:1px solid #eeeff2;"">
           <div style=""color:#a0a0ad;font-size:12px;line-height:18px;"">
             If you didn't request this code, you can safely ignore this email.<br/>
-            © FitWolf · Your AI nutrition coach
+            © MacroWolf · Your AI nutrition coach
           </div>
         </td></tr>
 

@@ -18,7 +18,7 @@ export default function RootLayout() {
     <SafeAreaProvider style={{ backgroundColor: C.bg }}>
       <AppProvider>
         {/* light = white icons/text on our dark background */}
-        <StatusBar style="light" backgroundColor={C.bg} />
+        <StatusBar style="dark" backgroundColor={C.bg} />
         <Stack
           screenOptions={{
             headerShown: false,

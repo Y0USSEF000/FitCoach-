@@ -128,13 +128,13 @@ export default function Program() {
           <>
             {/* Hero */}
             <Entrance delay={60}>
-              <LinearGradient colors={["#2d1f52", "#1a1133"]} style={[s.heroCard, shadow(2)]}>
+              <LinearGradient colors={["#24365F", "#101C3A"]} style={[s.heroCard, shadow(2)]}>
                 <View style={s.decoCircle} />
                 <View style={s.mascotWrap}>
                   <Mascot pose="eat" size={150} />
                 </View>
                 <Text style={s.heroTitle}>
-                  Fit<Text style={{ color: C.primary }}>Wolf</Text> Plan
+                  Macro<Text style={{ color: "#7FA8FF" }}>Wolf</Text> Plan
                 </Text>
                 <Text style={s.heroSub}>{t(lang, "program_sub")}</Text>
               </LinearGradient>
@@ -143,9 +143,9 @@ export default function Program() {
             {/* Targets */}
             {targets && (
               <Entrance delay={120}>
-                <LinearGradient colors={["#2d1f52", "#1e1535"]} style={[s.targetCard, shadow(1)]}>
+                <LinearGradient colors={["#24365F", "#16264D"]} style={[s.targetCard, shadow(1)]}>
                   <View style={s.targetHeadRow}>
-                    <Ionicons name="flag" size={14} color={C.sub} />
+                    <Ionicons name="flag" size={14} color={"#B9C6E4"} />
                     <Text style={s.targetHeading}>{t(lang, "planned_for")}</Text>
                   </View>
                   <View style={s.targetRow}>
@@ -207,9 +207,9 @@ export default function Program() {
             {/* Coach message */}
             {coach ? (
               <Entrance delay={0}>
-                <LinearGradient colors={["#2d1f52", "#1e1535"]} style={[s.coachCard, shadow(1)]}>
+                <LinearGradient colors={["#24365F", "#16264D"]} style={[s.coachCard, shadow(1)]}>
                   <View style={s.coachHeader}>
-                    <Ionicons name="chatbubble" size={13} color={C.primary} />
+                    <Ionicons name="chatbubble" size={13} color={"#7FA8FF"} />
                     <Text style={s.coachBadge}>FANG</Text>
                     <View style={s.coachDot} />
                   </View>
@@ -286,7 +286,7 @@ export default function Program() {
 }
 
 const s = StyleSheet.create({
-  wrap: { padding: SPACING.lg, paddingBottom: 60 },
+  wrap: { padding: SPACING.lg, paddingBottom: 120 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: SPACING.lg, marginTop: SPACING.xs },
   title: { color: C.text, fontSize: FONT.h2, fontWeight: "900" },
 
@@ -303,16 +303,16 @@ const s = StyleSheet.create({
     backgroundColor: C.primarySoft, alignItems: "center", justifyContent: "center",
     overflow: "hidden", marginBottom: SPACING.xl,
   },
-  heroTitle: { fontSize: FONT.h2, fontWeight: "900", color: C.text, letterSpacing: -0.5 },
-  heroSub: { color: C.sub, fontSize: FONT.body, fontWeight: "600", textAlign: "center", marginTop: SPACING.sm, lineHeight: 22, paddingHorizontal: SPACING.md },
+  heroTitle: { fontSize: FONT.h2, fontWeight: "900", color: "#FFFFFF", letterSpacing: -0.5 },
+  heroSub: { color: "#B9C6E4", fontSize: FONT.body, fontWeight: "600", textAlign: "center", marginTop: SPACING.sm, lineHeight: 22, paddingHorizontal: SPACING.md },
 
   targetCard: { borderRadius: RADIUS.lg, padding: SPACING.xl, marginBottom: SPACING.lg, borderWidth: 1, borderColor: C.border },
   targetHeadRow: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: SPACING.lg },
-  targetHeading: { color: C.sub, fontSize: FONT.small, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase" },
+  targetHeading: { color: "#B9C6E4", fontSize: FONT.small, fontWeight: "900", letterSpacing: 1, textTransform: "uppercase" },
   targetRow: { flexDirection: "row", justifyContent: "space-between" },
   targetItem: { alignItems: "center", flex: 1 },
   targetValue: { fontSize: FONT.h3, fontWeight: "900" },
-  targetUnit: { color: C.faint, fontSize: FONT.tiny, fontWeight: "700", marginTop: 2, textTransform: "uppercase" },
+  targetUnit: { color: "#8FA3C8", fontSize: FONT.tiny, fontWeight: "700", marginTop: 2, textTransform: "uppercase" },
 
   includedLabel: { color: C.text, fontSize: FONT.h3, fontWeight: "800", marginBottom: SPACING.md },
   mealsGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
@@ -334,9 +334,9 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: C.borderGlow,
   },
   coachHeader: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: SPACING.md },
-  coachBadge: { color: C.primary, fontSize: FONT.tiny, fontWeight: "900", letterSpacing: 2 },
+  coachBadge: { color: "#7FA8FF", fontSize: FONT.tiny, fontWeight: "900", letterSpacing: 2 },
   coachDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: C.green },
-  coachText: { color: C.text, fontSize: FONT.body, fontWeight: "600", lineHeight: 24, fontStyle: "italic" },
+  coachText: { color: "#FFFFFF", fontSize: FONT.body, fontWeight: "600", lineHeight: 24, fontStyle: "italic" },
 
   planText: { color: C.text, fontSize: FONT.body, fontWeight: "600", lineHeight: 28 },
 

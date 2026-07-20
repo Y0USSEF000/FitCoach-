@@ -37,7 +37,7 @@ export default function Register() {
         <TopBar progress={0.9} onBack={() => router.back()} />
         <View style={s.body}>
           <Entrance delay={0}>
-            <SpeechBubble pose="hero">{t(lang, "create_title")} 🎉</SpeechBubble>
+            <SpeechBubble pose="face">{t(lang, "create_title")} 🎉</SpeechBubble>
           </Entrance>
           <Entrance delay={80}>
             <Text style={s.email}>{email}</Text>

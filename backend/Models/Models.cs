@@ -47,6 +47,9 @@ public class User
     // ── Account / auth ──
     public string Email { get; set; } = "";
     public string Name { get; set; } = "";
+    // Profile photo as a data URI (data:image/jpeg;base64,...). Stored in the DB
+    // so the avatar follows the account across devices.
+    public string Avatar { get; set; } = "";
     public string PasswordHash { get; set; } = "";
     public string PasswordSalt { get; set; } = "";
     public bool Verified { get; set; }

@@ -52,18 +52,23 @@ object LogFood(UserStore store, User u, FitWolf.Api.Models.FoodAnalysisResult r,
 // ═══════════════════ AUTH ═══════════════════
 
 // 1) Enter email → send a 6-digit code. Tells the app whether the account exists.
-app.MapPost("/api/auth/start", async (AuthStartRequest req, UserStore store, AuthService auth, EmailService email, IWebHostEnvironment env) =>
+app.MapPost("/api/auth/start", async (AuthStartRequest req, UserStore store, AuthService auth, EmailService email, IWebHostEnvironment env, IConfiguration cfg) =>
 {
     if (!AuthService.IsValidEmail(req.Email)) return Results.BadRequest(new { error = "invalid_email" });
     var existing = store.Get(req.Email);
     bool exists = existing != null && !string.IsNullOrEmpty(existing.PasswordHash);
     var code = auth.IssueCode(req.Email);
     var sent = await email.SendCodeAsync(req.Email, code);
-    // SECURITY: the code may only be revealed in-app during local development.
-    // In production, if the email fails to send, report it instead of leaking
-    // the code (which would let anyone verify a mailbox they don't own).
+
+    // Until we send from a verified custom domain, emails can land in spam.
+    // "ShowCodeInApp" (default true) also returns the code so the verify
+    // screen can show it ("tap to fill") and nobody gets blocked by email.
+    // SECURITY: set "ShowCodeInApp": false before the public launch — then the
+    // code is only revealed in local development, never in production.
+    bool showInApp = cfg.GetValue<bool?>("ShowCodeInApp") ?? true;
+    if (showInApp || env.IsDevelopment())
+        return Results.Ok(new { exists, devCode = code });
     if (sent) return Results.Ok(new { exists, devCode = (string?)null });
-    if (env.IsDevelopment()) return Results.Ok(new { exists, devCode = code });
     return Results.Json(new { error = "email_send_failed" }, statusCode: 503);
 });
 
@@ -139,6 +144,48 @@ app.MapPost("/api/onboard", (OnboardRequest req, HttpRequest http, UserStore sto
 
     var (bmi, cat) = NutritionService.CalculateBmi(req.Weight, req.Height);
     return Results.Ok(new { targets = u.Targets, bmi, bmiCategory = cat, user = u });
+});
+
+// Edit profile: update any subset of fields, recalc targets, save to the DB.
+app.MapPut("/api/profile", (UpdateProfileRequest req, HttpRequest http, UserStore store) =>
+{
+    var u = Auth(http, store);
+    if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+
+    if (req.Name is not null) u.Name = req.Name.Trim();
+    if (req.Height is > 0) u.Height = req.Height.Value;
+    if (req.Weight is > 0) u.Weight = req.Weight.Value;
+    if (req.Age is > 0) u.Age = req.Age.Value;
+    if (!string.IsNullOrWhiteSpace(req.Gender)) u.Gender = req.Gender;
+    if (!string.IsNullOrWhiteSpace(req.Activity)) u.Activity = req.Activity;
+    if (!string.IsNullOrWhiteSpace(req.Goal)) u.Goal = req.Goal;
+
+    // Recompute macro targets whenever the body/goal inputs are present.
+    if (u.Height > 0 && u.Weight > 0 && u.Age > 0 &&
+        !string.IsNullOrWhiteSpace(u.Gender) && !string.IsNullOrWhiteSpace(u.Activity) && !string.IsNullOrWhiteSpace(u.Goal))
+    {
+        u.Targets = NutritionService.CalculateTargets(u.Height, u.Weight, u.Age, u.Gender, u.Activity, u.Goal);
+        // Keep the weight-history chart in sync with a manual weight edit.
+        u.WeightLog[ClientDate(http)] = u.Weight;
+    }
+    store.Set(u.Email, u);
+
+    var (bmi, cat) = NutritionService.CalculateBmi(u.Weight, u.Height);
+    return Results.Ok(new { user = u, targets = u.Targets, bmi, bmiCategory = cat });
+});
+
+// Save the profile photo (small base64 data URI) to the account in the DB.
+app.MapPut("/api/avatar", (AvatarBody body, HttpRequest http, UserStore store) =>
+{
+    var u = Auth(http, store);
+    if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
+    var img = body.Avatar ?? "";
+    // Guard against oversized payloads bloating the store (~3 MB of base64).
+    if (img.Length > 3_000_000 || (img.Length > 0 && !img.StartsWith("data:image/")))
+        return Results.BadRequest(new { error = "invalid_avatar" });
+    u.Avatar = img;
+    store.Set(u.Email, u);
+    return Results.Ok(new { avatar = u.Avatar });
 });
 
 app.MapGet("/api/me", (HttpRequest http, UserStore store, IConfiguration cfg) =>
@@ -331,9 +378,32 @@ app.MapDelete("/api/me", (HttpRequest http, UserStore store) =>
     return Results.Ok(new { reset = true });
 });
 
-app.MapGet("/", () => "FitWolf API running.");
+// TEMPORARY diagnostics: ask Brevo what happened to recent transactional emails.
+// Remove once email delivery is confirmed working.
+app.MapGet("/api/debug/email-events", async (IConfiguration cfg) =>
+{
+    var key = cfg["Brevo:ApiKey"];
+    if (string.IsNullOrWhiteSpace(key)) return Results.NotFound(new { error = "brevo_not_configured" });
+    using var http = new HttpClient();
+    http.DefaultRequestHeaders.Add("api-key", key);
+    try
+    {
+        var body = await http.GetStringAsync("https://api.brevo.com/v3/smtp/statistics/events?limit=25&sort=desc");
+        return Results.Content(body, "application/json");
+    }
+    catch (HttpRequestException e)
+    {
+        return Results.Json(new { error = e.Message }, statusCode: 502);
+    }
+});
+
+app.MapGet("/", () => "MacroWolf API running.");
 app.Run();
 
+record UpdateProfileRequest(
+    string? Name, double? Height, double? Weight, int? Age,
+    string? Gender, string? Activity, string? Goal);
+record AvatarBody(string Avatar);
 record LangBody(string Lang);
 record FoodSearchRequest(string Query, double Grams);
 record WaterBody(double Ml);

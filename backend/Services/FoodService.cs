@@ -19,7 +19,7 @@ public class FoodService
         _log = log;
         // Open Food Facts asks every caller to identify itself.
         if (_http.DefaultRequestHeaders.UserAgent.Count == 0)
-            _http.DefaultRequestHeaders.UserAgent.ParseAdd("FitWolf/1.0 (nutrition app)");
+            _http.DefaultRequestHeaders.UserAgent.ParseAdd("MacroWolf/1.0 (nutrition app)");
     }
 
     public async Task<FoodAnalysisResult?> LookupBarcodeAsync(string barcode, double grams)

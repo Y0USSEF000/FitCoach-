@@ -1,47 +1,54 @@
 import { Platform } from "react-native";
 
-// ─── fitwolf — premium dark theme ──────────────────────────
+// ─── MacroWolf — light "glass" theme ────────────────────────
+// Silver-blue background, white cards with soft shadows, deep navy feature
+// surfaces, bright blue accents (LingGuang-style glassmorphism).
 export const C = {
   // surfaces
-  bg: "#0c0818",
-  bgSoft: "#130f22",
-  card: "#1a1330",
-  cardAlt: "#221940",
-  cardBright: "#261e47",
+  bg: "#E9EEF6",
+  bgSoft: "#F4F7FC",
+  card: "#FFFFFF",
+  cardAlt: "#F0F4FA",
+  cardBright: "#FFFFFF",
 
-  // brand purple
-  primary: "#a855f7",
-  primaryDark: "#7c3aed",
-  primarySoft: "#2d1f52",
-  primaryGlow: "rgba(168,85,247,0.30)",
+  // dark navy feature surfaces (hero cards, dock)
+  navy: "#0E1B33",
+  navySoft: "#1B2C55",
+
+  // brand blue
+  primary: "#2F6BFF",
+  primaryBright: "#5B8CFF",
+  primaryDark: "#1E4FD8",
+  primarySoft: "#E3ECFF",
+  primaryGlow: "rgba(47,107,255,0.25)",
   primaryText: "#ffffff",
 
   // text
-  text: "#ede9ff",
-  sub: "#9d8ec4",
-  faint: "#5a4e7a",
+  text: "#0E1B33",
+  sub: "#4A5A7A",
+  faint: "#8A97B0",
 
   // lines
-  border: "#2a1f48",
-  borderStrong: "#3d2f66",
-  borderGlow: "rgba(168,85,247,0.35)",
+  border: "#DDE5F0",
+  borderStrong: "#C5D2E6",
+  borderGlow: "rgba(47,107,255,0.30)",
 
-  // status accents — neon on dark bg
-  green: "#22d3a5",
-  greenDark: "#0d9e7a",
-  greenGlow: "rgba(34,211,165,0.25)",
-  orange: "#fb923c",
-  orangeGlow: "rgba(251,146,60,0.25)",
-  blue: "#38bdf8",
-  blueGlow: "rgba(56,189,248,0.25)",
-  red: "#f43f5e",
-  redDark: "#be123c",
-  redGlow: "rgba(244,63,94,0.25)",
-  yellow: "#fbbf24",
-  yellowGlow: "rgba(251,191,36,0.25)",
-  gold: "#ffd700",
+  // status accents
+  green: "#22C55E",
+  greenDark: "#16A34A",
+  greenGlow: "rgba(34,197,94,0.22)",
+  orange: "#F59E0B",
+  orangeGlow: "rgba(245,158,11,0.22)",
+  blue: "#3B82F6",
+  blueGlow: "rgba(59,130,246,0.22)",
+  red: "#EF4444",
+  redDark: "#DC2626",
+  redGlow: "rgba(239,68,68,0.22)",
+  yellow: "#F5B50B",
+  yellowGlow: "rgba(245,181,11,0.22)",
+  gold: "#E8A800",
 
-  track: "#1e1638",
+  track: "#E2E9F4",
 };
 
 export const macroColors = {
@@ -63,14 +70,15 @@ export const RADIUS = { sm: 12, md: 16, lg: 22, xl: 32, pill: 999 };
 export const FONT = { h1: 34, h2: 26, h3: 19, body: 16, small: 14, tiny: 12 };
 
 export function shadow(level: 1 | 2 | 3 = 1) {
+  // Soft blue-grey shadows — light "glass" cards, not harsh black.
   const map = {
-    1: { radius: 10, opacity: 0.35, y: 3, elevation: 4 },
-    2: { radius: 20, opacity: 0.45, y: 8, elevation: 10 },
-    3: { radius: 32, opacity: 0.55, y: 14, elevation: 18 },
+    1: { radius: 12, opacity: 0.10, y: 4, elevation: 3 },
+    2: { radius: 22, opacity: 0.14, y: 8, elevation: 8 },
+    3: { radius: 34, opacity: 0.20, y: 14, elevation: 14 },
   } as const;
   const s = map[level];
   return Platform.select({
-    ios: { shadowColor: "#000", shadowOffset: { width: 0, height: s.y }, shadowOpacity: s.opacity, shadowRadius: s.radius },
+    ios: { shadowColor: "#1E3A6E", shadowOffset: { width: 0, height: s.y }, shadowOpacity: s.opacity, shadowRadius: s.radius },
     android: { elevation: s.elevation },
     default: {},
   })!;

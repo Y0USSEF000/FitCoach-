@@ -1,5 +1,5 @@
 # =============================================================
-# FitWolf - Expo launcher
+# MacroWolf - Expo launcher
 #  * Kills any stale Metro (so it always uses port 8081)
 #  * Auto-detects your LAN IP and syncs app.json + Metro host
 #  * Runs offline so Expo's flaky dependency check can't crash startup

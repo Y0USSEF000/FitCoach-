@@ -20,12 +20,8 @@ export default function Auth() {
     try {
       const res = await api.authStart(e);
       router.push({ pathname: "/verify", params: { email: e, exists: res.exists ? "1" : "0", devCode: res.devCode ?? "" } });
-    } catch (err: any) {
-      if (err?.message === "email_send_failed") {
-        Alert.alert("⚠️", "We couldn't send the verification email right now. Please try again in a few minutes.");
-      } else {
-        Alert.alert("⚠️", "Could not reach the server. Is the backend running?");
-      }
+    } catch {
+      Alert.alert("⚠️", "Could not reach the server. Please try again.");
     } finally {
       setBusy(false);
     }

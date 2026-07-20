@@ -1,16 +1,16 @@
 ﻿{
     "expo":  {
-                 "name":  "FitWolf",
+                 "name":  "MacroWolf",
                  "slug":  "fitwolf-coach",
                  "version":  "1.0.0",
                  "scheme":  "fitwolf",
                  "orientation":  "portrait",
-                 "userInterfaceStyle":  "dark",
+                 "userInterfaceStyle":  "light",
                  "icon":  "./assets/wolf/wolf-logo.png",
                  "splash":  {
                                 "image":  "./assets/wolf/splash.png",
                                 "resizeMode":  "cover",
-                                "backgroundColor":  "#0c0818"
+                                "backgroundColor":  "#E9EEF6"
                             },
                  "ios":  {
                              "supportsTablet":  false,
@@ -21,7 +21,7 @@
                                  "versionCode":  2,
                                  "adaptiveIcon":  {
                                                       "foregroundImage":  "./assets/wolf/wolf-logo.png",
-                                                      "backgroundColor":  "#0c0818"
+                                                      "backgroundColor":  "#E9EEF6"
                                                   }
                              },
                  "plugins":  [
@@ -29,20 +29,20 @@
                                  [
                                      "expo-image-picker",
                                      {
-                                         "photosPermission":  "fitWolf uses your photos to analyze meals and track nutrition."
+                                         "photosPermission":  "MacroWolf uses your photos to analyze meals and track nutrition."
                                      }
                                  ],
                                  [
                                      "expo-notifications",
                                      {
                                          "icon":  "./assets/wolf/notification-icon.png",
-                                         "color":  "#a855f7"
+                                         "color":  "#2F6BFF"
                                      }
                                  ],
                                  "expo-web-browser"
                              ],
                  "extra":  {
-                               "apiUrl":  "https://fit-wolf-fitwolf-api.hf.space",
+                               "apiUrl":  "http://192.168.1.55:5000",
                                "eas":  {
                                            "projectId":  "d683db05-c540-443c-8183-f0e62759d223"
                                        }

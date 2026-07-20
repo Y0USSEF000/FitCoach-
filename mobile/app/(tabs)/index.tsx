@@ -61,7 +61,7 @@ function levelInfo(xp: number) {
 }
 
 // ── Celebration: confetti + trophy when the daily goal is reached ──
-const CONFETTI_COLORS = ["#a855f7", "#22d3a5", "#fbbf24", "#38bdf8", "#f43f5e", "#fb923c"];
+const CONFETTI_COLORS = ["#4A7DFF", "#22d3a5", "#fbbf24", "#38bdf8", "#f43f5e", "#fb923c"];
 
 function ConfettiPiece({ x, delay, color, size }: { x: number; delay: number; color: string; size: number }) {
   const anim = useRef(new Animated.Value(0)).current;
@@ -144,7 +144,7 @@ function FlameStat({ streak, label }: { streak: number; label: string }) {
 }
 
 // A water glass that "pops" with a spring when it gets filled.
-function Glass({ filled, onPress }: { filled: boolean; onPress: () => void }) {
+function Glass({ filled, onPress, size = 30 }: { filled: boolean; onPress: () => void; size?: number }) {
   const scale = useRef(new Animated.Value(1)).current;
   const wasFilled = useRef(filled);
   useEffect(() => {
@@ -159,9 +159,61 @@ function Glass({ filled, onPress }: { filled: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} hitSlop={6} style={s.glass}>
       <Animated.View style={{ transform: [{ scale }] }}>
-        <Ionicons name={filled ? "water" : "water-outline"} size={30} color={filled ? C.blue : C.faint} />
+        <Ionicons name={filled ? "water" : "water-outline"} size={size} color={filled ? C.blue : C.faint} />
       </Animated.View>
     </Pressable>
+  );
+}
+
+// Round quick-action button with a label (top of the dashboard).
+function ActionCircle({
+  icon, label, color = C.primary, primary, loading, onPress,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"]; label: string;
+  color?: string; primary?: boolean; loading?: boolean; onPress: () => void;
+}) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const anim = (to: number) => Animated.spring(scale, { toValue: to, useNativeDriver: true, tension: 300, friction: 7 }).start();
+  return (
+    <Pressable onPressIn={() => anim(0.9)} onPressOut={() => anim(1)} onPress={onPress} disabled={loading} style={s.action}>
+      <Animated.View style={{ transform: [{ scale }] }}>
+        {primary ? (
+          <LinearGradient colors={["#7FA8FF", "#4A7DFF", "#2F6BFF"]} style={[s.actionCircle, s.actionPrimary]}>
+            {loading ? <ActivityIndicator color="#fff" /> : <Ionicons name={icon} size={26} color="#fff" />}
+          </LinearGradient>
+        ) : (
+          <View style={[s.actionCircle, { backgroundColor: `${color}1c`, borderColor: `${color}50` }]}>
+            <Ionicons name={icon} size={24} color={color} />
+          </View>
+        )}
+      </Animated.View>
+      <Text style={s.actionLabel} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Compact macro row (icon + numbers + thin progress track).
+function MacroMini({
+  icon, label, eaten, target, color,
+}: {
+  icon: React.ComponentProps<typeof Ionicons>["name"]; label: string;
+  eaten: number; target: number; color: string;
+}) {
+  const pct = Math.min(eaten / Math.max(target, 1), 1);
+  return (
+    <View style={s.mm}>
+      <View style={s.mmHead}>
+        <Ionicons name={icon} size={13} color={color} />
+        <Text style={s.mmLabel} numberOfLines={1}>{label}</Text>
+        <Text style={s.mmVal}>
+          <Text style={{ color, fontWeight: "900" }}>{Math.round(eaten)}</Text>
+          {`/${Math.round(target)}g`}
+        </Text>
+      </View>
+      <View style={s.mmTrack}>
+        <View style={[s.mmFill, { width: `${pct * 100}%`, backgroundColor: color }]} />
+      </View>
+    </View>
   );
 }
 
@@ -269,8 +321,8 @@ export default function Dashboard() {
   const logMeal = async () => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     const asset = perm.granted
-      ? (await ImagePicker.launchCameraAsync({ quality: 0.7, mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: false }))
-      : (await ImagePicker.launchImageLibraryAsync({ quality: 0.7, mediaTypes: ImagePicker.MediaTypeOptions.Images }));
+      ? (await ImagePicker.launchCameraAsync({ quality: 0.7, mediaTypes: ['images'], allowsEditing: false }))
+      : (await ImagePicker.launchImageLibraryAsync({ quality: 0.7, mediaTypes: ['images'] }));
     if (asset.canceled) return;
     setAnalyzing(true);
     try {
@@ -340,128 +392,97 @@ export default function Dashboard() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.primary} />}
       >
-        {/* ── Header ── */}
+        {/* ── Top bar: mascot avatar + greeting + streak + daily gift ── */}
         <Entrance delay={0}>
-          <GradientBanner
-            colors={["#4c1d95", "#7c3aed", "#a855f7"]}
-            style={s.header}
-          >
-            {/* Decorative circle */}
-            <View style={s.decoCircle} />
-            <View style={s.decoCircle2} />
-
-            <View style={{ flexDirection: "row", alignItems: "center", zIndex: 1 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.dateLine}>{dateLine}</Text>
-                <View style={s.helloRow}>
-                  <Text style={s.helloName}>{t(lang, greetKey)}{name ? `, ${name}` : ""}</Text>
-                  <Ionicons name={hour < 12 ? "sunny" : hour < 18 ? "partly-sunny" : "moon"} size={20} color="#fbbf24" />
-                </View>
-                <Text style={s.greeting}>{t(lang, "greeting")}</Text>
-              </View>
-              <Mascot pose="flex" size={80} />
+          <View style={s.topRow}>
+            <View style={s.avatarRing}>
+              <Mascot pose="flex" size={44} />
             </View>
-
-            {/* ── Wolf Level / XP bar ── */}
-            <View style={s.xpBlock}>
-              <View style={s.xpRow}>
-                <View style={s.xpRankRow}>
-                  <Ionicons name={lv.rank.icon} size={13} color="#fbbf24" />
-                  <Text style={s.xpRank}>{lv.rank.name}</Text>
-                </View>
-                <Text style={s.xpText}>{t(lang, "level")} {lv.level}  ·  {lv.cur}/{lv.need} {t(lang, "xp")}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.dateLine2}>{dateLine}</Text>
+              <View style={s.helloRow}>
+                <Text style={s.helloName2} numberOfLines={1}>
+                  {t(lang, greetKey)}{name ? `, ${name}` : ""}
+                </Text>
+                {founder && <Ionicons name="star" size={14} color="#fbbf24" />}
               </View>
-              <View style={s.xpTrack}>
+            </View>
+            <View style={s.streakChip}>
+              <Ionicons name="flame" size={15} color={streak > 0 ? "#fbbf24" : C.faint} />
+              <Text style={s.streakNum}>{streak}</Text>
+            </View>
+            <Pressable style={s.iconBtn} onPress={claimReward} hitSlop={6}>
+              <Ionicons name="gift" size={19} color={rewardClaimed ? C.faint : "#fbbf24"} />
+              {!rewardClaimed && <View style={s.giftDot} />}
+            </Pressable>
+          </View>
+        </Entrance>
+
+        {/* ── Quick actions — everything important one tap away ── */}
+        <Entrance delay={60}>
+          <View style={s.actionsRow}>
+            <ActionCircle primary icon="camera" label={t(lang, "log_meal")} loading={analyzing} onPress={logMeal} />
+            <ActionCircle icon="search" label="Search" color={C.blue} onPress={() => router.push("/search-food")} />
+            <ActionCircle icon="barcode" label="Scan" color="#f472b6" onPress={() => router.push("/scan-barcode")} />
+            <ActionCircle icon="fitness" label={t(lang, "exercise")} color={C.green} onPress={() => router.push("/log-exercise")} />
+          </View>
+        </Entrance>
+
+        {/* ── Today hero: calorie ring + compact macro tracks ── */}
+        <Entrance delay={120}>
+          <Card style={s.heroCard}>
+            <View style={s.heroRow}>
+              <Ring
+                progress={calPct}
+                color={overBudget ? C.red : macroColors.calories}
+                countValue={Math.round(calLeft)}
+                label={t(lang, "kcal_left")}
+                size={158}
+                stroke={16}
+              />
+              <View style={s.macroCol}>
+                <MacroMini icon="fish" label={t(lang, "protein")} eaten={today.protein} target={targets.protein} color={macroColors.protein} />
+                <MacroMini icon="nutrition" label={t(lang, "carbs")} eaten={today.carbs} target={targets.carbs} color={macroColors.carbs} />
+                <MacroMini icon="egg" label={t(lang, "fat")} eaten={today.fat} target={targets.fat} color={macroColors.fat} />
+              </View>
+            </View>
+            <View style={s.heroFoot}>
+              <Text style={s.heroFootText}>
+                {Math.round(today.calories)} / {targets.calories} {t(lang, "eaten")} · {Math.min(Math.round(calPct * 100), 999)}%
+              </Text>
+              {burned > 0 && (
+                <View style={s.burnedBadge}>
+                  <Ionicons name="flame" size={13} color={C.orange} />
+                  <Text style={s.burnedText}>+{Math.round(burned)}</Text>
+                </View>
+              )}
+            </View>
+          </Card>
+        </Entrance>
+
+        {/* ── Wolf level ── */}
+        <Entrance delay={170}>
+          <Card style={s.xpCard}>
+            <View style={s.xpIconWrap}>
+              <Ionicons name={lv.rank.icon} size={22} color="#fbbf24" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={s.xpRow}>
+                <Text style={s.xpRank2}>{lv.rank.name} · {t(lang, "level")} {lv.level}</Text>
+                <Text style={s.xpText2}>{lv.cur}/{lv.need} {t(lang, "xp")}</Text>
+              </View>
+              <View style={s.xpTrack2}>
                 <LinearGradient
                   colors={["#fbbf24", "#f59e0b"]}
                   start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                   style={[s.xpFill, { width: `${Math.max(xpPct, 3)}%` }]}
                 />
               </View>
+              <Text style={s.xpSub}>{totalMeals} {t(lang, "logged")}</Text>
             </View>
-
-            <View style={s.statBar}>
-              <FlameStat streak={streak} label={t(lang, "streak")} />
-              <View style={s.hstatSep} />
-              <HeaderStat icon="restaurant" value={String(totalMeals)} label={t(lang, "logged")} />
-              {founder && <><View style={s.hstatSep} /><HeaderStat icon="star" label="Founder" /></>}
-              <View style={s.hstatSep} />
-              <Pressable style={s.hstat} onPress={() => router.push("/progress")}>
-                <Ionicons name="stats-chart" size={18} color="#fff" />
-                <Text style={s.hstatLabel}>{t(lang, "progress")}</Text>
-              </Pressable>
-            </View>
-          </GradientBanner>
-        </Entrance>
-
-        {/* ── Calorie ring ── */}
-        <Entrance delay={80}>
-          <Card style={s.ringCard}>
-            <Ring
-              progress={calPct}
-              color={overBudget ? C.red : macroColors.calories}
-              value={`${Math.round(calLeft)}`}
-              label={`${t(lang, "kcal_left")} · ${Math.min(Math.round(calPct * 100), 999)}%`}
-              sub={`${Math.round(today.calories)} / ${targets.calories} ${t(lang, "eaten")}`}
-              size={210}
-              stroke={22}
-            />
-            {burned > 0 && (
-              <View style={s.burnedBadge}>
-                <Ionicons name="flame" size={14} color={C.orange} />
-                <Text style={s.burnedText}>+{Math.round(burned)} kcal {t(lang, "burned")}</Text>
-              </View>
-            )}
-            <View style={s.statsRow}>
-              <Stat icon="fish" value={`${Math.round(today.protein)}g`} label={t(lang, "protein")} color={macroColors.protein} />
-              <View style={s.divider} />
-              <Stat icon="nutrition" value={`${Math.round(today.carbs)}g`} label={t(lang, "carbs")} color={macroColors.carbs} />
-              <View style={s.divider} />
-              <Stat icon="egg" value={`${Math.round(today.fat)}g`} label={t(lang, "fat")} color={macroColors.fat} />
-            </View>
-          </Card>
-        </Entrance>
-
-        {/* ── Macro bars ── */}
-        <Entrance delay={160}>
-          <Card>
-            <MacroBar
-              label={t(lang, "protein")} icon="fish"
-              eaten={today.protein} target={targets.protein}
-              unit="g" color={macroColors.protein} leftWord={t(lang, "left")}
-            />
-            <MacroBar
-              label={t(lang, "carbs")} icon="nutrition"
-              eaten={today.carbs} target={targets.carbs}
-              unit="g" color={macroColors.carbs} leftWord={t(lang, "left")}
-            />
-            <MacroBar
-              label={t(lang, "fat")} icon="egg"
-              eaten={today.fat} target={targets.fat}
-              unit="g" color={macroColors.fat} leftWord={t(lang, "left")}
-            />
-          </Card>
-        </Entrance>
-
-        {/* ── Daily gift (come back every day!) ── */}
-        <Entrance delay={170}>
-          <Card accent="#fbbf24">
-            <View style={s.tipRow}>
-              <View style={s.giftRing}>
-                <Ionicons name={rewardClaimed ? "checkmark-circle" : "gift"} size={30} color={rewardClaimed ? C.green : "#fbbf24"} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <View style={s.tipTitleRow}>
-                  <Ionicons name="gift" size={12} color="#fbbf24" />
-                  <Text style={[s.tipTitle, { color: "#fbbf24" }]}>{t(lang, "daily_reward")}</Text>
-                </View>
-                {rewardClaimed ? (
-                  <Text style={s.tipText}>{t(lang, "reward_wait")}</Text>
-                ) : (
-                  <DuoButton label={t(lang, "claim")} icon="gift" onPress={claimReward} style={{ marginVertical: 4 }} />
-                )}
-              </View>
-            </View>
+            <Pressable onPress={() => router.push("/progress")} style={s.progressBtn} hitSlop={6}>
+              <Ionicons name="stats-chart" size={18} color={C.primary} />
+            </Pressable>
           </Card>
         </Entrance>
 
@@ -483,68 +504,35 @@ export default function Dashboard() {
           </Card>
         </Entrance>
 
-        {/* ── Water tracker ── */}
-        <Entrance delay={200}>
-          <Card accent={C.blue}>
-            <View style={s.waterHead}>
-              <View style={s.waterTitleRow}>
-                <Ionicons name="water" size={20} color={C.blue} />
-                <Text style={s.waterTitle}>{t(lang, "water")}</Text>
+        {/* ── Water + BMI side by side ── */}
+        <Entrance delay={220}>
+          <View style={s.halfRow}>
+            <Card style={s.halfCard}>
+              <View style={s.halfHead}>
+                <Ionicons name="water" size={16} color={C.blue} />
+                <Text style={s.halfTitle}>{t(lang, "water")}</Text>
               </View>
-              <Text style={s.waterAmount}>
-                <Text style={{ color: C.blue, fontWeight: "900" }}>{Math.round(waterMl)}</Text>
-                {` / ${WATER_GOAL} ml`}
+              <Text style={s.waterBig}>
+                {Math.round(waterMl)}
+                <Text style={s.waterUnit}> /{WATER_GOAL}ml</Text>
               </Text>
-            </View>
-            <View style={s.glassRow}>
-              {Array.from({ length: glasses }).map((_, i) => (
-                <Glass key={i} filled={waterMl >= (i + 1) * GLASS_ML} onPress={() => setGlasses(i)} />
-              ))}
-            </View>
-          </Card>
-        </Entrance>
-
-        {/* ── BMI card ── */}
-        {bmi != null && (
-          <Entrance delay={240}>
-            <Card accent={bmiColor} style={s.bmiCard}>
-              <View>
-                <View style={s.bmiLabelRow}>
-                  <Ionicons name="body" size={13} color={C.faint} />
-                  <Text style={s.bmiLabel}>{t(lang, "bmi")}</Text>
-                </View>
-                <Text style={[s.bmiCat, { color: bmiColor }]}>{bmiCat}</Text>
-              </View>
-              <View style={[s.bmiValueBadge, { backgroundColor: `${bmiColor}18`, borderColor: `${bmiColor}40` }]}>
-                <Text style={[s.bmiValue, { color: bmiColor }]}>{bmi}</Text>
+              <View style={s.glassGrid}>
+                {Array.from({ length: glasses }).map((_, i) => (
+                  <Glass key={i} size={24} filled={waterMl >= (i + 1) * GLASS_ML} onPress={() => setGlasses(i)} />
+                ))}
               </View>
             </Card>
-          </Entrance>
-        )}
-
-        {/* ── Log CTA (photo) ── */}
-        <Entrance delay={320}>
-          <LogButton
-            label={analyzing ? t(lang, "analyzing") : t(lang, "log_meal")}
-            onPress={logMeal}
-            loading={analyzing}
-          />
-        </Entrance>
-
-        {/* ── Other ways to log ── */}
-        <Entrance delay={380}>
-          <View style={s.logRow}>
-            <View style={{ flex: 1 }}>
-              <DuoButton label="Search" icon="search" color="white" onPress={() => router.push("/search-food")} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <DuoButton label="Barcode" icon="barcode" color="white" onPress={() => router.push("/scan-barcode")} />
-            </View>
+            {bmi != null && (
+              <Card style={s.halfCard}>
+                <View style={s.halfHead}>
+                  <Ionicons name="body" size={16} color={bmiColor} />
+                  <Text style={s.halfTitle}>{t(lang, "bmi")}</Text>
+                </View>
+                <Text style={[s.bmiBig, { color: bmiColor }]}>{bmi}</Text>
+                <Text style={[s.bmiCat2, { color: bmiColor }]} numberOfLines={2}>{bmiCat}</Text>
+              </Card>
+            )}
           </View>
-          <DuoButton
-            label={t(lang, "exercise")} icon="fitness" color="green"
-            onPress={() => router.push("/log-exercise")}
-          />
         </Entrance>
       </ScrollView>
 
@@ -554,7 +542,89 @@ export default function Dashboard() {
 }
 
 const s = StyleSheet.create({
-  wrap: { padding: SPACING.lg, paddingBottom: 60 },
+  wrap: { padding: SPACING.lg, paddingBottom: 120 },
+
+  // ── New layout: top bar ──
+  topRow: { flexDirection: "row", alignItems: "center", gap: SPACING.md, marginBottom: SPACING.lg, marginTop: SPACING.xs },
+  avatarRing: {
+    width: 52, height: 52, borderRadius: 26, overflow: "hidden",
+    backgroundColor: C.primarySoft, borderWidth: 2, borderColor: C.primary,
+    alignItems: "center", justifyContent: "center",
+  },
+  dateLine2: { color: C.faint, fontSize: FONT.tiny, fontWeight: "800", textTransform: "uppercase", letterSpacing: 1 },
+  helloName2: { color: C.text, fontSize: FONT.h3, fontWeight: "900", letterSpacing: -0.3, flexShrink: 1 },
+  streakChip: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    backgroundColor: "rgba(251,191,36,0.10)", borderWidth: 1, borderColor: "rgba(251,191,36,0.35)",
+    borderRadius: RADIUS.pill, paddingHorizontal: 10, paddingVertical: 6,
+  },
+  streakNum: { color: "#fbbf24", fontSize: FONT.small, fontWeight: "900" },
+  iconBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    backgroundColor: C.card, borderWidth: 1.5, borderColor: C.borderStrong,
+    alignItems: "center", justifyContent: "center",
+  },
+  giftDot: {
+    position: "absolute", top: 6, right: 7, width: 8, height: 8, borderRadius: 4,
+    backgroundColor: C.red, borderWidth: 1.5, borderColor: C.card,
+  },
+
+  // ── Quick actions ──
+  actionsRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: SPACING.lg },
+  action: { alignItems: "center", gap: 6, width: 76 },
+  actionCircle: {
+    width: 58, height: 58, borderRadius: 29, borderWidth: 1.5, borderColor: "transparent",
+    alignItems: "center", justifyContent: "center",
+  },
+  actionPrimary: {
+    shadowColor: C.primary, shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.7, shadowRadius: 14, elevation: 10,
+  },
+  actionLabel: { color: C.sub, fontSize: FONT.tiny, fontWeight: "800" },
+
+  // ── Hero card ──
+  heroCard: { paddingVertical: SPACING.lg, paddingHorizontal: SPACING.lg },
+  heroRow: { flexDirection: "row", alignItems: "center", gap: SPACING.lg },
+  macroCol: { flex: 1, gap: SPACING.md },
+  mm: {},
+  mmHead: { flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 5 },
+  mmLabel: { color: C.text, fontSize: FONT.tiny, fontWeight: "800", flex: 1 },
+  mmVal: { color: C.faint, fontSize: FONT.tiny, fontWeight: "700" },
+  mmTrack: { height: 6, borderRadius: 3, backgroundColor: C.track, overflow: "hidden" },
+  mmFill: { height: 6, borderRadius: 3 },
+  heroFoot: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center", gap: SPACING.md,
+    marginTop: SPACING.md, paddingTop: SPACING.md, borderTopWidth: 1, borderTopColor: C.border,
+  },
+  heroFootText: { color: C.sub, fontSize: FONT.tiny, fontWeight: "700" },
+
+  // ── XP card ──
+  xpCard: { flexDirection: "row", alignItems: "center", gap: SPACING.md, paddingVertical: SPACING.lg },
+  xpIconWrap: {
+    width: 46, height: 46, borderRadius: 23,
+    backgroundColor: "rgba(251,191,36,0.10)", borderWidth: 1.5, borderColor: "rgba(251,191,36,0.35)",
+    alignItems: "center", justifyContent: "center",
+  },
+  xpRank2: { color: "#fbbf24", fontSize: FONT.tiny, fontWeight: "900", letterSpacing: 0.8 },
+  xpText2: { color: C.faint, fontSize: FONT.tiny, fontWeight: "800" },
+  xpTrack2: { height: 8, borderRadius: 4, backgroundColor: C.track, overflow: "hidden", marginTop: 6 },
+  xpSub: { color: C.faint, fontSize: FONT.tiny, fontWeight: "700", marginTop: 5 },
+  progressBtn: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: C.primarySoft, borderWidth: 1.5, borderColor: C.borderStrong,
+    alignItems: "center", justifyContent: "center",
+  },
+
+  // ── Half-width cards ──
+  halfRow: { flexDirection: "row", gap: SPACING.md },
+  halfCard: { flex: 1, padding: SPACING.lg },
+  halfHead: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8 },
+  halfTitle: { color: C.sub, fontSize: FONT.tiny, fontWeight: "900", textTransform: "uppercase", letterSpacing: 0.8 },
+  waterBig: { color: C.blue, fontSize: 26, fontWeight: "900", letterSpacing: -1 },
+  waterUnit: { color: C.faint, fontSize: FONT.tiny, fontWeight: "700", letterSpacing: 0 },
+  glassGrid: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 8 },
+  bmiBig: { fontSize: 34, fontWeight: "900", letterSpacing: -1 },
+  bmiCat2: { fontSize: FONT.tiny, fontWeight: "800", marginTop: 4 },
   center: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: C.bg },
   logRow: { flexDirection: "row", gap: SPACING.sm, marginTop: SPACING.xs },
 

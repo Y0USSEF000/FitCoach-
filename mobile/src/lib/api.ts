@@ -16,6 +16,9 @@ let discovered = false;
 async function discoverServer() {
   if (discovered) return;
   discovered = true;
+  // In development (Expo Go) always use the apiUrl from app.json (the PC's
+  // LAN address) — never the public server.json, which points at the cloud.
+  if (__DEV__) return;
   try {
     const cached = await AsyncStorage.getItem("apiBase");
     if (cached) apiBase = cached;
@@ -138,6 +141,16 @@ export const api = {
 
   // ── Profile / data (require token) ──
   onboard: (body: any) => json("/api/onboard", { method: "POST", body: JSON.stringify(body) }),
+
+  // Edit profile (any subset of fields) → recalculates targets, saves to DB.
+  updateProfile: (body: {
+    name?: string; height?: number; weight?: number; age?: number;
+    gender?: string; activity?: string; goal?: string;
+  }) => json("/api/profile", { method: "PUT", body: JSON.stringify(body) }),
+
+  // Save the profile photo (base64 data URI) to the account in the DB.
+  updateAvatar: (avatar: string): Promise<{ avatar: string }> =>
+    json("/api/avatar", { method: "PUT", body: JSON.stringify({ avatar }) }),
 
   me: async () => {
     const res = await req("/api/me");
