@@ -1,7 +1,10 @@
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-const API_URL = (Constants.expoConfig?.extra as any)?.apiUrl ?? "http://10.0.2.2:5000";
+// Production uses apiUrl (the cloud); development (Expo Go) prefers devApiUrl
+// (the PC's LAN address) so local testing never depends on the cloud.
+const extra = (Constants.expoConfig?.extra as any) ?? {};
+const API_URL: string = (__DEV__ ? extra.devApiUrl ?? extra.apiUrl : extra.apiUrl) ?? "http://10.0.2.2:5000";
 
 // ─── Server discovery ───────────────────────────────────
 // The server's address can change (free hosts rotate URLs). Instead of baking
