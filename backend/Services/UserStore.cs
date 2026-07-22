@@ -1,55 +1,100 @@
+using System.Collections.Concurrent;
 using System.Text.Json;
 using FitWolf.Api.Models;
 
 namespace FitWolf.Api.Services;
 
-/// <summary>File-backed account store, keyed by lowercased email.</summary>
+/// <summary>
+/// Account store, keyed by lowercased email.
+///
+/// Backed by Cloud Firestore (see <see cref="FirestoreClient"/>) so accounts
+/// survive server restarts/rebuilds — the old file-based store lived inside the
+/// container and was wiped on every Hugging Face rebuild.
+///
+/// Reads are served from an in-memory cache (fast, no per-request round-trip);
+/// the cache is loaded once at startup and every change is written through to
+/// Firestore before returning, so nothing is lost. The public API stayed
+/// synchronous on purpose — every endpoint keeps calling Get/Set/… unchanged.
+/// </summary>
 public class UserStore
 {
-    private readonly string _path = Path.Combine(AppContext.BaseDirectory, "accounts.json");
+    private readonly FirestoreClient _fs;
+    private readonly ILogger<UserStore> _log;
+    private readonly ConcurrentDictionary<string, User> _cache = new();
     private readonly object _lock = new();
-    private static readonly JsonSerializerOptions Opts = new() { WriteIndented = true };
+
+    public UserStore(FirestoreClient fs, ILogger<UserStore> log)
+    {
+        _fs = fs;
+        _log = log;
+    }
 
     private static string Key(string email) => (email ?? "").Trim().ToLowerInvariant();
 
-    private Dictionary<string, User> Load()
+    /// <summary>Load all accounts from Firestore into memory. Called once at startup.</summary>
+    public async Task InitAsync()
     {
-        if (!File.Exists(_path)) return new();
-        try { return JsonSerializer.Deserialize<Dictionary<string, User>>(File.ReadAllText(_path)) ?? new(); }
-        catch { return new(); }
+        if (!_fs.Enabled)
+        {
+            _log.LogWarning("UserStore running WITHOUT Firestore — accounts will not persist across restarts.");
+            return;
+        }
+        try
+        {
+            var all = await _fs.ListAllAsync();
+            foreach (var (id, json) in all)
+            {
+                try
+                {
+                    var u = JsonSerializer.Deserialize<User>(json);
+                    if (u != null) _cache[id] = u;
+                }
+                catch (Exception ex) { _log.LogError(ex, "Skipping malformed account doc {Id}", id); }
+            }
+            _log.LogInformation("Loaded {Count} account(s) from Firestore.", _cache.Count);
+        }
+        catch (Exception ex)
+        {
+            // Don't crash the app if Firestore is briefly unreachable at boot;
+            // the cache just starts empty and fills as writes come in.
+            _log.LogError(ex, "Could not load accounts from Firestore at startup.");
+        }
     }
 
-    private void Save(Dictionary<string, User> data)
-    {
-        lock (_lock) File.WriteAllText(_path, JsonSerializer.Serialize(data, Opts));
-    }
+    // ── Reads (from cache) ──
 
-    public User? Get(string email) => Load().GetValueOrDefault(Key(email));
+    public User? Get(string email) => _cache.GetValueOrDefault(Key(email));
 
     public User? GetByToken(string? token)
     {
         if (string.IsNullOrEmpty(token)) return null;
-        return Load().Values.FirstOrDefault(u => u.Token == token);
+        return _cache.Values.FirstOrDefault(u => u.Token == token);
     }
+
+    // ── Writes (cache + write-through to Firestore) ──
 
     public void Set(string email, User user)
     {
-        lock (_lock)
-        {
-            var data = Load();
-            data[Key(email)] = user;
-            Save(data);
-        }
+        var key = Key(email);
+        _cache[key] = user;
+        Persist(key, user);
     }
 
     public void Delete(string email)
     {
-        lock (_lock)
-        {
-            var data = Load();
-            data.Remove(Key(email));
-            Save(data);
-        }
+        var key = Key(email);
+        _cache.TryRemove(key, out _);
+        if (!_fs.Enabled) return;
+        try { _fs.DeleteAsync(key).GetAwaiter().GetResult(); }
+        catch (Exception ex) { _log.LogError(ex, "Firestore delete failed for {Key}", key); }
+    }
+
+    /// <summary>Write one account to Firestore synchronously so it's durable before we return.</summary>
+    private void Persist(string key, User user)
+    {
+        if (!_fs.Enabled) return;
+        try { _fs.UpsertAsync(key, JsonSerializer.Serialize(user), user.Token ?? "").GetAwaiter().GetResult(); }
+        catch (Exception ex) { _log.LogError(ex, "Firestore save failed for {Key}", key); }
     }
 
     public static string Today() => DateTime.Now.ToString("yyyy-MM-dd");
@@ -68,8 +113,7 @@ public class UserStore
     {
         lock (_lock)
         {
-            var data = Load();
-            if (!data.TryGetValue(Key(email), out var u)) return;
+            if (!_cache.TryGetValue(Key(email), out var u)) return;
             var t = date ?? Today();
             if (!u.Days.TryGetValue(t, out var day)) { day = new DayLog(); u.Days[t] = day; }
             day.Protein = Math.Round(day.Protein + meal.Protein, 1);
@@ -77,7 +121,7 @@ public class UserStore
             day.Fat = Math.Round(day.Fat + meal.Fat, 1);
             day.Calories = Math.Round(day.Calories + meal.Calories, 1);
             day.Meals.Add(meal);
-            Save(data);
+            Persist(Key(email), u);
         }
     }
 
@@ -85,8 +129,7 @@ public class UserStore
     {
         lock (_lock)
         {
-            var data = Load();
-            if (!data.TryGetValue(Key(email), out var u)) return null;
+            if (!_cache.TryGetValue(Key(email), out var u)) return null;
             if (!u.Days.TryGetValue(date ?? Today(), out var day) || day.Meals.Count == 0) return null;
             var meal = day.Meals[^1];
             day.Meals.RemoveAt(day.Meals.Count - 1);
@@ -94,7 +137,7 @@ public class UserStore
             day.Carbs = Math.Max(Math.Round(day.Carbs - meal.Carbs, 1), 0);
             day.Fat = Math.Max(Math.Round(day.Fat - meal.Fat, 1), 0);
             day.Calories = Math.Max(Math.Round(day.Calories - meal.Calories, 1), 0);
-            Save(data);
+            Persist(Key(email), u);
             return meal;
         }
     }
@@ -104,12 +147,11 @@ public class UserStore
     {
         lock (_lock)
         {
-            var data = Load();
-            if (!data.TryGetValue(Key(email), out var u)) return 0;
+            if (!_cache.TryGetValue(Key(email), out var u)) return 0;
             var t = date ?? Today();
             if (!u.Days.TryGetValue(t, out var day)) { day = new DayLog(); u.Days[t] = day; }
             day.WaterMl = Math.Max(Math.Round(day.WaterMl + ml), 0);
-            Save(data);
+            Persist(Key(email), u);
             return day.WaterMl;
         }
     }
@@ -118,13 +160,12 @@ public class UserStore
     {
         lock (_lock)
         {
-            var data = Load();
-            if (!data.TryGetValue(Key(email), out var u)) return;
+            if (!_cache.TryGetValue(Key(email), out var u)) return;
             var t = date ?? Today();
             if (!u.Days.TryGetValue(t, out var day)) { day = new DayLog(); u.Days[t] = day; }
             day.Exercises.Add(ex);
             day.Burned = Math.Round(day.Burned + ex.Calories, 1);
-            Save(data);
+            Persist(Key(email), u);
         }
     }
 }

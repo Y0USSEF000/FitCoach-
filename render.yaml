@@ -1,0 +1,46 @@
+# Render.com Blueprint — deploys the MacroWolf .NET backend as a Docker web service.
+# Render auto-detects this file at the repo root. `rootDir: backend` points it at
+# the backend folder so it finds backend/Dockerfile.
+#
+# Secrets are marked `sync: false` — Render will NOT read them from here; you enter
+# each value once in the Render dashboard (Environment tab). Nothing sensitive is
+# committed to git.
+services:
+  - type: web
+    name: macrowolf-backend
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      # ── Non-secret runtime config ──
+      - key: ASPNETCORE_URLS
+        value: http://0.0.0.0:10000
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+
+      # ── AI ──
+      - key: GEMINI_API_KEY
+        sync: false
+
+      # ── Email (SMTP) — used to send the 6-digit sign-in codes ──
+      - key: Smtp__Host
+        sync: false
+      - key: Smtp__Port
+        sync: false
+      - key: Smtp__User
+        sync: false
+      - key: Smtp__Pass
+        sync: false
+      - key: Smtp__From
+        sync: false
+      - key: Smtp__FromName
+        sync: false
+
+      # ── Firebase (Cloud Firestore) — persistent account storage ──
+      - key: Firebase__ProjectId
+        sync: false
+      - key: Firebase__ServiceAccount
+        sync: false

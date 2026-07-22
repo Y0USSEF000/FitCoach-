@@ -1,0 +1,10 @@
+# Keep the Docker build context small and fast (helps avoid build timeouts).
+bin/
+obj/
+*.db
+*.db-shm
+*.db-wal
+appsettings.Development.json
+accounts.json
+users.json
+.vs/

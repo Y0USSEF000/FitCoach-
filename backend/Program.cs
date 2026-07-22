@@ -3,6 +3,7 @@ using FitWolf.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddSingleton<FirestoreClient>();
 builder.Services.AddSingleton<UserStore>();
 builder.Services.AddSingleton<AuthService>();
 builder.Services.AddScoped<EmailService>();
@@ -12,6 +13,9 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAn
 
 var app = builder.Build();
 app.UseCors();
+
+// Load all accounts from Firestore into memory before serving traffic.
+await app.Services.GetRequiredService<UserStore>().InitAsync();
 
 // Resolve the signed-in account from the X-Auth-Token header.
 User? Auth(HttpRequest r, UserStore store) => store.GetByToken(r.Headers["X-Auth-Token"].FirstOrDefault());
