@@ -61,15 +61,15 @@ app.MapPost("/api/auth/start", async (AuthStartRequest req, UserStore store, Aut
     if (!AuthService.IsValidEmail(req.Email)) return Results.BadRequest(new { error = "invalid_email" });
     var existing = store.Get(req.Email);
     bool exists = existing != null && !string.IsNullOrEmpty(existing.PasswordHash);
-    var code = auth.IssueCode(req.Email);
-    var sent = await email.SendCodeAsync(req.Email, code);
+    var (code, isNew) = auth.IssueCode(req.Email);
+    // Only e-mail a freshly issued code. Repeated calls within the cooldown reuse
+    // the same code and must NOT re-send — this blocks email-bombing an address.
+    bool sent = !isNew || await email.SendCodeAsync(req.Email, code);
 
-    // Until we send from a verified custom domain, emails can land in spam.
-    // "ShowCodeInApp" (default true) also returns the code so the verify
-    // screen can show it ("tap to fill") and nobody gets blocked by email.
-    // SECURITY: set "ShowCodeInApp": false before the public launch — then the
-    // code is only revealed in local development, never in production.
-    bool showInApp = cfg.GetValue<bool?>("ShowCodeInApp") ?? true;
+    // SECURITY: the code is only ever returned to the client in local development,
+    // or if "ShowCodeInApp" is explicitly turned on for testing. It defaults to
+    // FALSE so a production misconfiguration can never leak login codes to callers.
+    bool showInApp = cfg.GetValue<bool?>("ShowCodeInApp") ?? false;
     if (showInApp || env.IsDevelopment())
         return Results.Ok(new { exists, devCode = code });
     if (sent) return Results.Ok(new { exists, devCode = (string?)null });
@@ -147,7 +147,7 @@ app.MapPost("/api/onboard", (OnboardRequest req, HttpRequest http, UserStore sto
     store.Set(u.Email, u);
 
     var (bmi, cat) = NutritionService.CalculateBmi(req.Weight, req.Height);
-    return Results.Ok(new { targets = u.Targets, bmi, bmiCategory = cat, user = u });
+    return Results.Ok(new { targets = u.Targets, bmi, bmiCategory = cat, user = u.WithoutSecrets() });
 });
 
 // Edit profile: update any subset of fields, recalc targets, save to the DB.
@@ -175,7 +175,7 @@ app.MapPut("/api/profile", (UpdateProfileRequest req, HttpRequest http, UserStor
     store.Set(u.Email, u);
 
     var (bmi, cat) = NutritionService.CalculateBmi(u.Weight, u.Height);
-    return Results.Ok(new { user = u, targets = u.Targets, bmi, bmiCategory = cat });
+    return Results.Ok(new { user = u.WithoutSecrets(), targets = u.Targets, bmi, bmiCategory = cat });
 });
 
 // Save the profile photo (small base64 data URI) to the account in the DB.
@@ -198,9 +198,9 @@ app.MapGet("/api/me", (HttpRequest http, UserStore store, IConfiguration cfg) =>
     if (u is null) return Results.Json(new { error = "unauthorized" }, statusCode: 401);
     // While Founders mode is open, every active early user is a Founder (free forever).
     if ((cfg.GetValue<bool?>("FoundersOpen") ?? true) && !u.IsFounder) { u.IsFounder = true; store.Set(u.Email, u); }
-    if (!u.ProfileComplete) return Results.Ok(new { user = u, profileComplete = false });
+    if (!u.ProfileComplete) return Results.Ok(new { user = u.WithoutSecrets(), profileComplete = false });
     var (bmi, cat) = NutritionService.CalculateBmi(u.Weight, u.Height);
-    return Results.Ok(new { user = u, profileComplete = true, today = UserStore.TodayLog(u, ClientDate(http)), bmi, bmiCategory = cat });
+    return Results.Ok(new { user = u.WithoutSecrets(), profileComplete = true, today = UserStore.TodayLog(u, ClientDate(http)), bmi, bmiCategory = cat });
 });
 
 app.MapGet("/api/status", (HttpRequest http, UserStore store) =>
@@ -380,25 +380,6 @@ app.MapDelete("/api/me", (HttpRequest http, UserStore store) =>
     var u = Auth(http, store);
     if (u is not null) store.Delete(u.Email);
     return Results.Ok(new { reset = true });
-});
-
-// TEMPORARY diagnostics: ask Brevo what happened to recent transactional emails.
-// Remove once email delivery is confirmed working.
-app.MapGet("/api/debug/email-events", async (IConfiguration cfg) =>
-{
-    var key = cfg["Brevo:ApiKey"];
-    if (string.IsNullOrWhiteSpace(key)) return Results.NotFound(new { error = "brevo_not_configured" });
-    using var http = new HttpClient();
-    http.DefaultRequestHeaders.Add("api-key", key);
-    try
-    {
-        var body = await http.GetStringAsync("https://api.brevo.com/v3/smtp/statistics/events?limit=25&sort=desc");
-        return Results.Content(body, "application/json");
-    }
-    catch (HttpRequestException e)
-    {
-        return Results.Json(new { error = e.Message }, statusCode: 502);
-    }
 });
 
 app.MapGet("/", () => "MacroWolf API running.");

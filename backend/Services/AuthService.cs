@@ -6,8 +6,14 @@ namespace FitWolf.Api.Services;
 /// <summary>Email verification codes, password hashing, and access tokens.</summary>
 public class AuthService
 {
-    // email (lowercased) -> (code, expiry)
-    private readonly ConcurrentDictionary<string, (string Code, DateTime Expiry)> _codes = new();
+    // email (lowercased) -> issued code, its expiry, wrong-attempt count, and when it was issued
+    private readonly ConcurrentDictionary<string, (string Code, DateTime Expiry, int Attempts, DateTime IssuedAt)> _codes = new();
+
+    // A code is burned after this many wrong guesses, so a 6-digit code can't be
+    // brute-forced (an attacker gets 5 tries, then must trigger a brand-new email).
+    private const int MaxAttempts = 5;
+    // Don't send a fresh code (or a duplicate email) more than once per this window.
+    private static readonly TimeSpan ResendCooldown = TimeSpan.FromSeconds(45);
 
     public static string Normalize(string email) => (email ?? "").Trim().ToLowerInvariant();
 
@@ -18,19 +24,38 @@ public class AuthService
     }
 
     // ── 6-digit codes ──
-    public string IssueCode(string email)
+    /// <summary>
+    /// Issue (or reuse) a code. Returns the code and whether it's newly issued.
+    /// If a valid code was sent within the cooldown, we return that same code with
+    /// IsNew=false so the caller can skip re-sending — this blocks email-bombing.
+    /// </summary>
+    public (string Code, bool IsNew) IssueCode(string email)
     {
+        var key = Normalize(email);
+        if (_codes.TryGetValue(key, out var e) && DateTime.UtcNow < e.Expiry
+            && DateTime.UtcNow - e.IssuedAt < ResendCooldown)
+            return (e.Code, false);
+
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
-        _codes[Normalize(email)] = (code, DateTime.UtcNow.AddMinutes(10));
-        return code;
+        _codes[key] = (code, DateTime.UtcNow.AddMinutes(10), 0, DateTime.UtcNow);
+        return (code, true);
     }
 
     public bool VerifyCode(string email, string code)
     {
-        if (!_codes.TryGetValue(Normalize(email), out var e)) return false;
-        if (DateTime.UtcNow > e.Expiry) { _codes.TryRemove(Normalize(email), out _); return false; }
-        if (e.Code != (code ?? "").Trim()) return false;
-        _codes.TryRemove(Normalize(email), out _);
+        var key = Normalize(email);
+        if (!_codes.TryGetValue(key, out var e)) return false;
+        if (DateTime.UtcNow > e.Expiry) { _codes.TryRemove(key, out _); return false; }
+
+        if (e.Code != (code ?? "").Trim())
+        {
+            // Wrong guess — count it, and burn the code once the limit is hit.
+            if (e.Attempts + 1 >= MaxAttempts) _codes.TryRemove(key, out _);
+            else _codes[key] = (e.Code, e.Expiry, e.Attempts + 1, e.IssuedAt);
+            return false;
+        }
+
+        _codes.TryRemove(key, out _); // single-use
         return true;
     }
 

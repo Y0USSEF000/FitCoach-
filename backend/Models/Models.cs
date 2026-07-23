@@ -73,6 +73,19 @@ public class User
 
     // Notification preferences (HH:mm strings, empty = disabled)
     public NotificationPrefs Notifications { get; set; } = new();
+
+    /// <summary>
+    /// A shallow copy with the password hash + salt stripped, for sending to the
+    /// client. The stored object keeps its real credentials — never return `this`
+    /// directly from an endpoint, or the password hash leaks in the API response.
+    /// </summary>
+    public User WithoutSecrets()
+    {
+        var copy = (User)MemberwiseClone();
+        copy.PasswordHash = "";
+        copy.PasswordSalt = "";
+        return copy;
+    }
 }
 
 public class NotificationPrefs
