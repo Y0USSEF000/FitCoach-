@@ -16,19 +16,28 @@ public class EmailService
 {
     private readonly IConfiguration _cfg;
     private readonly ILogger<EmailService> _log;
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(12) };
 
     public EmailService(IConfiguration cfg, ILogger<EmailService> log) { _cfg = cfg; _log = log; }
 
-    /// <summary>True only when SMTP host + user are set, otherwise we can't send.</summary>
-    public bool IsConfigured =>
+    private bool BrevoConfigured => !string.IsNullOrWhiteSpace(_cfg["Brevo:ApiKey"]);
+    private bool SmtpConfigured =>
         !string.IsNullOrWhiteSpace(_cfg["Smtp:Host"]) && !string.IsNullOrWhiteSpace(_cfg["Smtp:User"]);
+
+    public bool IsConfigured => BrevoConfigured || SmtpConfigured;
 
     public async Task<bool> SendCodeAsync(string toEmail, string code)
     {
         _log.LogInformation("MacroWolf code for {Email}: {Code}", toEmail, code);
-        if (!IsConfigured)
+
+        // Prefer Brevo's HTTPS API: cloud hosts (Hugging Face) block outbound SMTP
+        // ports, so raw Gmail SMTP fails there. Brevo delivers the SAME MacroWolf
+        // email over HTTPS, from our own address. SMTP stays as a local fallback.
+        if (BrevoConfigured && await SendViaBrevoAsync(toEmail, code)) return true;
+
+        if (!SmtpConfigured)
         {
-            _log.LogWarning("SMTP is not configured (Smtp__Host / Smtp__User) — cannot send the code by email.");
+            _log.LogWarning("No email transport configured (Brevo:ApiKey or Smtp:*) — cannot send the code.");
             return false;
         }
 
@@ -73,6 +82,46 @@ public class EmailService
         catch (Exception e)
         {
             _log.LogError(e, "Failed to send email to {Email} via SMTP", toEmail);
+            return false;
+        }
+    }
+
+    // Brevo transactional email over HTTPS — delivers where outbound SMTP is blocked
+    // (e.g. Hugging Face). Configure with the Brevo:ApiKey secret; sends the same
+    // MacroWolf HTML, from our own address. Not shown to users as "Brevo" anywhere.
+    private async Task<bool> SendViaBrevoAsync(string toEmail, string code)
+    {
+        try
+        {
+            var from = _cfg["Brevo:From"] ?? _cfg["Smtp:From"] ?? "fitwolf01@gmail.com";
+            var fromName = _cfg["Brevo:FromName"] ?? _cfg["Smtp:FromName"] ?? "MacroWolf";
+            var payload = new
+            {
+                sender = new { name = fromName, email = from },
+                to = new[] { new { email = toEmail } },
+                subject = $"Your MacroWolf code is {code}",
+                textContent = $"MacroWolf\n\nYour verification code is: {code}\n\n" +
+                              "Enter it in the app to sign in. The code expires in 10 minutes.\n" +
+                              "If you didn't request this, you can ignore this email.",
+                htmlContent = BuildHtml(code),
+                replyTo = new { email = from, name = fromName },
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email");
+            req.Headers.Add("api-key", _cfg["Brevo:ApiKey"]);
+            req.Content = new StringContent(
+                System.Text.Json.JsonSerializer.Serialize(payload), System.Text.Encoding.UTF8, "application/json");
+            var resp = await _http.SendAsync(req);
+            if (resp.IsSuccessStatusCode)
+            {
+                _log.LogInformation("Verification email sent to {Email} via Brevo", toEmail);
+                return true;
+            }
+            _log.LogError("Brevo send failed ({Status}): {Body}", resp.StatusCode, await resp.Content.ReadAsStringAsync());
+            return false;
+        }
+        catch (Exception e)
+        {
+            _log.LogError(e, "Brevo send crashed for {Email}", toEmail);
             return false;
         }
     }
