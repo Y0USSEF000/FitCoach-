@@ -78,8 +78,8 @@ public class EmailService
     }
 
     // Hosted (public) brand images — linked, not embedded, to stay light for spam filters.
-    private const string LogoUrl   = "https://raw.githubusercontent.com/Y0USSEF000/FitCoach-/main/backend/assets/wolf-logo.png";
-    private const string MascotUrl = "https://raw.githubusercontent.com/Y0USSEF000/FitCoach-/main/backend/assets/wolf-mascot.png";
+    private const string LogoUrl   = "https://raw.githubusercontent.com/Y0USSEF000/FitCoach-/main/backend/assets/wolf-logo-v2.png";
+    private const string MascotUrl = "https://raw.githubusercontent.com/Y0USSEF000/FitCoach-/main/backend/assets/wolf-mascot-v2.png";
 
     // MacroWolf brand blue (replaces the old FitWolf purple).
     private const string Brand      = "#2563eb";
