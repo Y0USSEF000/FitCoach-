@@ -1,5 +1,8 @@
+using System.Threading.RateLimiting;
 using FitWolf.Api.Models;
 using FitWolf.Api.Services;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,8 +14,42 @@ builder.Services.AddHttpClient<GeminiService>(c => c.Timeout = TimeSpan.FromSeco
 builder.Services.AddHttpClient<FoodService>(c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.AllowAnyOrigin().AllowAnyHeader().AllowAnyMethod()));
 
+// The host (Hugging Face / Render) sits behind a proxy: read the caller's real IP
+// from the last X-Forwarded-For hop so rate limits apply per visitor, not per proxy.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardLimit = 1;
+    o.KnownNetworks.Clear();
+    o.KnownProxies.Clear();
+});
+
+// Rate limits: stop password/code guessing and e-mail spamming on the auth routes,
+// and stop one account from running up the Gemini bill on the AI routes.
+string ClientIp(HttpContext c) => c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+builder.Services.AddRateLimiter(o =>
+{
+    o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    o.OnRejected = async (ctx, ct) =>
+        await ctx.HttpContext.Response.WriteAsJsonAsync(new { error = "too_many_requests" }, ct);
+    o.AddPolicy("auth", c => RateLimitPartition.GetFixedWindowLimiter(ClientIp(c),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
+    o.AddPolicy("ai", c => RateLimitPartition.GetFixedWindowLimiter(
+        c.Request.Headers["X-Auth-Token"].FirstOrDefault() ?? ClientIp(c),
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(10), QueueLimit = 0 }));
+});
+
 var app = builder.Build();
+app.UseForwardedHeaders();
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    ctx.Response.Headers["X-Frame-Options"] = "DENY";
+    await next();
+});
 app.UseCors();
+app.UseRateLimiter();
 
 // Load all accounts from Firestore into memory before serving traffic.
 await app.Services.GetRequiredService<UserStore>().InitAsync();
@@ -74,7 +111,7 @@ app.MapPost("/api/auth/start", async (AuthStartRequest req, UserStore store, Aut
         return Results.Ok(new { exists, devCode = code });
     if (sent) return Results.Ok(new { exists, devCode = (string?)null });
     return Results.Json(new { error = "email_send_failed" }, statusCode: 503);
-});
+}).RequireRateLimiting("auth");
 
 // 2) Verify the code. If the account is registered → log in (return token).
 //    If not → mark the email verified so the app can continue to sign-up.
@@ -98,7 +135,7 @@ app.MapPost("/api/auth/verify", (AuthVerifyRequest req, UserStore store, AuthSer
     u.Verified = true;
     store.Set(u.Email, u);
     return Results.Ok(new { registered = false, verified = true });
-});
+}).RequireRateLimiting("auth");
 
 // 3) New user finishes sign-up (name + password) → returns token.
 app.MapPost("/api/auth/register", (RegisterRequest req, UserStore store, AuthService auth, IConfiguration cfg) =>
@@ -119,18 +156,24 @@ app.MapPost("/api/auth/register", (RegisterRequest req, UserStore store, AuthSer
     u.Token = auth.NewToken();
     store.Set(u.Email, u);
     return Results.Ok(new { token = u.Token, profileComplete = u.ProfileComplete, isFounder = u.IsFounder });
-});
+}).RequireRateLimiting("auth");
 
 // Optional: direct password login.
 app.MapPost("/api/auth/login", (LoginRequest req, UserStore store, AuthService auth) =>
 {
+    if (auth.IsLoginLocked(req.Email ?? ""))
+        return Results.Json(new { error = "too_many_requests" }, statusCode: 429);
     var u = store.Get(req.Email);
     if (u == null || !auth.VerifyPassword(req.Password ?? "", u.PasswordHash, u.PasswordSalt))
+    {
+        auth.RecordLoginFailure(req.Email ?? "");
         return Results.Json(new { error = "bad_credentials" }, statusCode: 401);
+    }
+    auth.ClearLoginFailures(u.Email);
     u.Token = auth.NewToken();
     store.Set(u.Email, u);
     return Results.Ok(new { token = u.Token, profileComplete = u.ProfileComplete });
-});
+}).RequireRateLimiting("auth");
 
 // ═══════════════════ PROFILE / DATA ═══════════════════
 
@@ -218,7 +261,7 @@ app.MapGet("/api/program", async (HttpRequest http, UserStore store, GeminiServi
     var plan = await gemini.GenerateMealPlanAsync(u, u.Lang);
     var coach = await gemini.CoachMessageAsync(u, u.Lang);
     return Results.Ok(new { plan, coach });
-});
+}).RequireRateLimiting("ai");
 
 app.MapPost("/api/analyze", async (HttpRequest http, UserStore store, GeminiService gemini) =>
 {
@@ -229,6 +272,7 @@ app.MapPost("/api/analyze", async (HttpRequest http, UserStore store, GeminiServ
     var form = await http.ReadFormAsync();
     var file = form.Files.GetFile("photo");
     if (file is null) return Results.BadRequest(new { error = "no_photo" });
+    if (file.Length > 10 * 1024 * 1024) return Results.BadRequest(new { error = "photo_too_large" });
 
     using var ms = new MemoryStream();
     await file.CopyToAsync(ms);
@@ -236,7 +280,7 @@ app.MapPost("/api/analyze", async (HttpRequest http, UserStore store, GeminiServ
     var eaten = UserStore.TodayLog(u, ClientDate(http));
     var r = await gemini.AnalyzeFoodAsync(ms.ToArray(), u.Targets, eaten, u.Lang);
     return Results.Ok(LogFood(store, u, r, http));
-});
+}).RequireRateLimiting("ai");
 
 // Search a food by typed name → a LIST of options to choose from (does NOT log).
 app.MapPost("/api/food/search", async (FoodSearchRequest req, HttpRequest http, UserStore store, GeminiService gemini) =>
@@ -247,7 +291,7 @@ app.MapPost("/api/food/search", async (FoodSearchRequest req, HttpRequest http, 
     if (string.IsNullOrWhiteSpace(req.Query)) return Results.BadRequest(new { error = "empty_query" });
     var options = await gemini.SearchFoodOptionsAsync(req.Query.Trim(), u.Lang);
     return Results.Ok(new { options });
-});
+}).RequireRateLimiting("ai");
 
 // Log a chosen food (from search options) as a meal.
 app.MapPost("/api/food/log", (FitWolf.Api.Models.FoodAnalysisResult item, HttpRequest http, UserStore store) =>
@@ -304,7 +348,7 @@ app.MapPost("/api/exercise", async (ExerciseBody body, HttpRequest http, UserSto
     store.AddExercise(u.Email, entry, ClientDate(http));
     var today = UserStore.TodayLog(store.Get(u.Email)!, ClientDate(http));
     return Results.Ok(new { result = est, exercise = entry, today });
-});
+}).RequireRateLimiting("ai");
 
 // Log today's weight → saved to history + profile & targets recalculated.
 app.MapPost("/api/weight", (WeightBody body, HttpRequest http, UserStore store) =>
