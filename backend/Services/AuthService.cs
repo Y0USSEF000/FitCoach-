@@ -47,7 +47,8 @@ public class AuthService
         if (!_codes.TryGetValue(key, out var e)) return false;
         if (DateTime.UtcNow > e.Expiry) { _codes.TryRemove(key, out _); return false; }
 
-        if (e.Code != (code ?? "").Trim())
+        var given = System.Text.Encoding.UTF8.GetBytes((code ?? "").Trim());
+        if (!CryptographicOperations.FixedTimeEquals(System.Text.Encoding.UTF8.GetBytes(e.Code), given))
         {
             // Wrong guess — count it, and burn the code once the limit is hit.
             if (e.Attempts + 1 >= MaxAttempts) _codes.TryRemove(key, out _);
@@ -58,6 +59,28 @@ public class AuthService
         _codes.TryRemove(key, out _); // single-use
         return true;
     }
+
+    // ── Password login lockout ──
+    // email -> (failed tries, window start). After MaxLoginFailures wrong passwords in
+    // LoginWindow the account refuses password logins until the window ends, so a
+    // password can't be guessed by brute force (the e-mail code login still works).
+    private readonly ConcurrentDictionary<string, (int Failures, DateTime Since)> _loginFailures = new();
+    private const int MaxLoginFailures = 10;
+    private static readonly TimeSpan LoginWindow = TimeSpan.FromMinutes(15);
+
+    public bool IsLoginLocked(string email)
+    {
+        var key = Normalize(email);
+        if (!_loginFailures.TryGetValue(key, out var f)) return false;
+        if (DateTime.UtcNow - f.Since > LoginWindow) { _loginFailures.TryRemove(key, out _); return false; }
+        return f.Failures >= MaxLoginFailures;
+    }
+
+    public void RecordLoginFailure(string email) =>
+        _loginFailures.AddOrUpdate(Normalize(email), _ => (1, DateTime.UtcNow),
+            (_, f) => DateTime.UtcNow - f.Since > LoginWindow ? (1, DateTime.UtcNow) : (f.Failures + 1, f.Since));
+
+    public void ClearLoginFailures(string email) => _loginFailures.TryRemove(Normalize(email), out _);
 
     // ── Passwords (PBKDF2 / SHA256) ──
     public (string Hash, string Salt) HashPassword(string password)
